@@ -385,7 +385,7 @@ var _ = Describe("run", func() {
 	})
 })
 
-var _ = Describe("shippedApps", func() {
+var _ = Describe("the app files the tool ships", func() {
 	It("should specify only targets inside the base directories", func() {
 		// Given base directories resolved from a home directory
 		baseDirs, err := xdg.Resolve(xdg.Environment{Home: "/home/dwr"})
@@ -396,18 +396,23 @@ var _ = Describe("shippedApps", func() {
 		Expect(err).NotTo(HaveOccurred())
 
 		// Then there are rules, each with a target inside its base directory
-		Expect(loaded.Rules()).NotTo(BeEmpty())
+		ruleOf := func(declaration rules.Declaration, _ int) (rules.Rule, bool) {
+			rule, isRule := declaration.Handling.(rules.Rule)
+			return rule, isRule
+		}
+		shippedRules := lo.FilterMap(loaded.Declarations(), ruleOf)
+		Expect(shippedRules).NotTo(BeEmpty())
 
 		escapesBase := func(rule rules.Rule, _ int) bool {
 			_, err := baseDirs.Target(rule.RelPath, rule.Location)
 			return err != nil
 		}
-		Expect(lo.Filter(loaded.Rules(), escapesBase)).To(BeEmpty())
+		Expect(lo.Filter(shippedRules, escapesBase)).To(BeEmpty())
 	})
 })
 
 // closingWriter accepts the specified number of writes and refuses every one
-// after them, simulating a stream closed partway through a run does.
+// after them, simulating a stream closed partway through a run.
 type closingWriter struct {
 	writes int
 }
