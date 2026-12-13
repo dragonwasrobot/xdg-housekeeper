@@ -11,14 +11,30 @@ import (
 	"github.com/dragonwasrobot/xdg-housekeeper/internal/domain/xdg"
 )
 
-// Rule captures where one app's entry belongs and how it gets there.
+// Declaration says what becomes of one app's entry: a rule relocating it, or
+// an unsupported entry keeping it in place.
+type Declaration struct {
+	App       string
+	EntryName string
+	Handling  Handling
+}
+
+// Handling specifies what becomes of the entry a declaration names.
+//
+//sumtype:decl
+type Handling interface {
+	isHandling()
+}
+
+// Rule captures where an entry belongs and how it gets there.
 type Rule struct {
-	App        string
-	EntryName  string
 	Location   xdg.Location
 	RelPath    string
 	Relocation Relocation
 }
+
+// isHandling implements Handling.
+func (Rule) isHandling() {}
 
 // Relocation specifies how a rule may relocate an entry it claims.
 //
@@ -43,72 +59,68 @@ type RelocationSymlink struct {
 // isRelocation implements Relocation.
 func (RelocationSymlink) isRelocation() {}
 
-// UnsupportedEntry captures an entry an unsupported app owns, and the
-// obstacle that keeps it in place.
+// UnsupportedEntry captures the obstacle keeping an unsupported app's entry in
+// place.
 type UnsupportedEntry struct {
-	App       string
-	EntryName string
-	Obstacle  string
+	Obstacle string
 }
 
-// Table is the rule table: every rule, together with every unsupported entry.
+// isHandling implements Handling.
+func (UnsupportedEntry) isHandling() {}
+
+// Table is the rule table: every declaration, keyed by the name of the entry
+// it declares, no two of them contradicting.
 type Table struct {
-	rules       []Rule
-	unsupported []UnsupportedEntry
+	declarations map[string]Declaration
 }
 
-// Rules returns every rule in the table.
-func (t Table) Rules() []Rule { return t.rules }
+// Declaration returns the declaration naming the entry, and whether the table
+// holds one.
+func (t Table) Declaration(entryName string) (Declaration, bool) {
+	declaration, declared := t.declarations[entryName]
 
-// UnsupportedEntries returns every unsupported entry in the table.
-func (t Table) UnsupportedEntries() []UnsupportedEntry { return t.unsupported }
+	return declaration, declared
+}
 
-// ErrDuplicateClaim reports that two rules claim the same entry, which leaves
-// the entry with no single place to go.
-var ErrDuplicateClaim = errors.New("duplicate claim")
+// Declarations returns every declaration in the table, in no particular
+// order.
+func (t Table) Declarations() []Declaration {
+	return lo.Values(t.declarations)
+}
 
-// ErrClaimedUnsupported reports that a rule claims an entry an unsupported app
-// owns, which leaves the entry both relocated and kept in place.
-var ErrClaimedUnsupported = errors.New("claimed unsupported entry")
+// ErrDuplicateDeclaration reports that two declarations name the same entry,
+// which leaves no single answer to what becomes of it.
+var ErrDuplicateDeclaration = errors.New("duplicate declaration")
 
-// BuildTable builds the rule table from every rule and unsupported entry,
-// refusing a set in which two rules claim the same entry, or a rule claiming an
-// entry an unsupported app owns.
-func BuildTable(rules []Rule, unsupported []UnsupportedEntry) (Table, error) {
-	if rule, duplicated := duplicateClaim(rules); duplicated {
-		return Table{}, fmt.Errorf("rule for %q: %w",
-			rule.EntryName, ErrDuplicateClaim)
+// BuildTable builds the rule table from every declaration, refusing a set in
+// which two declarations name the same entry.
+func BuildTable(declarations []Declaration) (Table, error) {
+	if earlier, later, duplicated := duplicateName(declarations); duplicated {
+		return Table{}, fmt.Errorf("entry %q declared by %q and again by %q: %w",
+			earlier.EntryName, earlier.App, later.App, ErrDuplicateDeclaration)
 	}
 
-	if rule, owned := unsupportedClaim(rules, unsupported); owned {
-		return Table{}, fmt.Errorf("rule for %q: %w",
-			rule.EntryName, ErrClaimedUnsupported)
+	byEntryName := lo.KeyBy(declarations, func(declaration Declaration) string {
+		return declaration.EntryName
+	})
+
+	return Table{declarations: byEntryName}, nil
+}
+
+// duplicateName returns a declaration naming the same entry as one before it,
+// along with that earlier one, and whether there is such a pair.
+func duplicateName(
+	declarations []Declaration,
+) (earlier, later Declaration, duplicated bool) {
+	seen := make(map[string]Declaration, len(declarations))
+
+	for _, declaration := range declarations {
+		if first, named := seen[declaration.EntryName]; named {
+			return first, declaration, true
+		}
+
+		seen[declaration.EntryName] = declaration
 	}
 
-	return Table{rules: rules, unsupported: unsupported}, nil
-}
-
-// duplicateClaim returns a rule claiming an entry another rule also claims,
-// and whether there is one.
-func duplicateClaim(rules []Rule) (Rule, bool) {
-	duplicates := lo.FindDuplicatesBy(rules, func(rule Rule) string {
-		return rule.EntryName
-	})
-
-	return lo.First(duplicates)
-}
-
-// unsupportedClaim returns a rule claiming an entry an unsupported app owns,
-// and whether there is one.
-func unsupportedClaim(
-	rules []Rule, unsupported []UnsupportedEntry,
-) (Rule, bool) {
-	owned := lo.KeyBy(unsupported, func(entry UnsupportedEntry) string {
-		return entry.EntryName
-	})
-
-	return lo.Find(rules, func(rule Rule) bool {
-		_, isOwned := owned[rule.EntryName]
-		return isOwned
-	})
+	return Declaration{}, Declaration{}, false
 }

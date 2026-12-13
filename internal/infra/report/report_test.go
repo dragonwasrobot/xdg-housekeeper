@@ -385,48 +385,54 @@ func actionsFor(
 func ruleTable() rules.Table {
 	GinkgoHelper()
 
-	table, err := rules.BuildTable(
-		[]rules.Rule{
-			{
-				App:        "git",
-				EntryName:  ".gitconfig",
+	table, err := rules.BuildTable([]rules.Declaration{
+		{
+			App:       "git",
+			EntryName: ".gitconfig",
+			Handling: rules.Rule{
 				Location:   xdg.LocationConfig,
 				RelPath:    "git/config",
 				Relocation: rules.RelocationMove{},
 			},
-			{
-				App:       "less",
-				EntryName: ".lesshst",
-				Location:  xdg.LocationState,
-				RelPath:   "less/history",
+		},
+		{
+			App:       "less",
+			EntryName: ".lesshst",
+			Handling: rules.Rule{
+				Location: xdg.LocationState,
+				RelPath:  "less/history",
 				Relocation: rules.RelocationSymlink{
 					Note: "set LESSHISTFILE to make less use the new path " +
 						"directly",
 				},
 			},
-			{
-				App:       "wget",
-				EntryName: ".wgetrc",
-				Location:  xdg.LocationConfig,
-				RelPath:   "wget/wgetrc",
+		},
+		{
+			App:       "wget",
+			EntryName: ".wgetrc",
+			Handling: rules.Rule{
+				Location: xdg.LocationConfig,
+				RelPath:  "wget/wgetrc",
 				Relocation: rules.RelocationSymlink{
 					Note: "set WGETRC to make wget use the new path directly",
 				},
 			},
 		},
-		[]rules.UnsupportedEntry{
-			{
-				App:       "bash",
-				EntryName: ".bashrc",
-				Obstacle:  "read from a fixed path before any variable applies",
-			},
-			{
-				App:       "bash",
-				EntryName: ".bash_profile",
-				Obstacle:  "read from a fixed path before any variable applies",
+		{
+			App:       "bash",
+			EntryName: ".bashrc",
+			Handling: rules.UnsupportedEntry{
+				Obstacle: "read from a fixed path before any variable applies",
 			},
 		},
-	)
+		{
+			App:       "bash",
+			EntryName: ".bash_profile",
+			Handling: rules.UnsupportedEntry{
+				Obstacle: "read from a fixed path before any variable applies",
+			},
+		},
+	})
 	Expect(err).NotTo(HaveOccurred())
 
 	return table

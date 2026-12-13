@@ -28,7 +28,7 @@ var _ = Describe("Load", func() {
 			// Then the table holds the rule the file declares
 			Expect(err).NotTo(HaveOccurred())
 
-			want, err := rules.BuildTable([]rules.Rule{gitRule()}, nil)
+			want, err := rules.BuildTable([]rules.Declaration{gitRule()})
 			Expect(err).NotTo(HaveOccurred())
 			Expect(loaded).To(BeComparableTo(want,
 				cmp.AllowUnexported(rules.Table{})))
@@ -48,7 +48,7 @@ var _ = Describe("Load", func() {
 			// Then the table holds the rule, linked back with its note
 			Expect(err).NotTo(HaveOccurred())
 
-			want, err := rules.BuildTable([]rules.Rule{lessRule()}, nil)
+			want, err := rules.BuildTable([]rules.Declaration{lessRule()})
 			Expect(err).NotTo(HaveOccurred())
 			Expect(loaded).To(BeComparableTo(want,
 				cmp.AllowUnexported(rules.Table{})))
@@ -68,8 +68,7 @@ var _ = Describe("Load", func() {
 			// Then the table holds the entry, with what keeps it in place
 			Expect(err).NotTo(HaveOccurred())
 
-			want, err := rules.BuildTable(nil,
-				[]rules.UnsupportedEntry{bashrcEntry()})
+			want, err := rules.BuildTable([]rules.Declaration{bashrcEntry()})
 			Expect(err).NotTo(HaveOccurred())
 			Expect(loaded).To(BeComparableTo(want,
 				cmp.AllowUnexported(rules.Table{})))
@@ -91,10 +90,9 @@ var _ = Describe("Load", func() {
 			// Then the table holds what every file declares
 			Expect(err).NotTo(HaveOccurred())
 
-			want, err := rules.BuildTable(
-				[]rules.Rule{gitRule(), lessRule()},
-				[]rules.UnsupportedEntry{bashrcEntry()},
-			)
+			want, err := rules.BuildTable([]rules.Declaration{
+				bashrcEntry(), gitRule(), lessRule(),
+			})
 			Expect(err).NotTo(HaveOccurred())
 			Expect(loaded).To(BeComparableTo(want,
 				cmp.AllowUnexported(rules.Table{})))
@@ -197,34 +195,40 @@ const bashAppFile = `{
 }`
 
 // gitRule returns the rule gitAppFile declares.
-func gitRule() rules.Rule {
-	return rules.Rule{
-		App:        "git",
-		EntryName:  ".gitconfig",
-		Location:   xdg.LocationConfig,
-		RelPath:    "git/config",
-		Relocation: rules.RelocationMove{},
+func gitRule() rules.Declaration {
+	return rules.Declaration{
+		App:       "git",
+		EntryName: ".gitconfig",
+		Handling: rules.Rule{
+			Location:   xdg.LocationConfig,
+			RelPath:    "git/config",
+			Relocation: rules.RelocationMove{},
+		},
 	}
 }
 
 // lessRule returns the rule lessAppFile declares.
-func lessRule() rules.Rule {
-	return rules.Rule{
+func lessRule() rules.Declaration {
+	return rules.Declaration{
 		App:       "less",
 		EntryName: ".lesshst",
-		Location:  xdg.LocationState,
-		RelPath:   "less/history",
-		Relocation: rules.RelocationSymlink{
-			Note: "set LESSHISTFILE to make less use the new path directly",
+		Handling: rules.Rule{
+			Location: xdg.LocationState,
+			RelPath:  "less/history",
+			Relocation: rules.RelocationSymlink{
+				Note: "set LESSHISTFILE to make less use the new path directly",
+			},
 		},
 	}
 }
 
 // bashrcEntry returns the unsupported entry bashAppFile declares.
-func bashrcEntry() rules.UnsupportedEntry {
-	return rules.UnsupportedEntry{
+func bashrcEntry() rules.Declaration {
+	return rules.Declaration{
 		App:       "bash",
 		EntryName: ".bashrc",
-		Obstacle:  "read from a fixed path before any variable applies",
+		Handling: rules.UnsupportedEntry{
+			Obstacle: "read from a fixed path before any variable applies",
+		},
 	}
 }

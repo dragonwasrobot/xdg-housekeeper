@@ -75,7 +75,10 @@ there, or why they stay put.
 - **app**: the program an *entry* belongs to, named after the command that runs
   it, such as `git`, `wget`, or `gnupg`. One app can own several entries.
   `claude` owns both `.claude.json` and `.claude/`, and needs a *rule* for each.
-- **rule**: a declaration of where one *app*'s *entry* belongs and how it gets
+- **declaration**: what an *app file* says becomes of one *app*'s *entry*,
+  named by the entry's name: either a *rule* relocating it, or an *unsupported
+  entry* keeping it in place.
+- **rule**: a *declaration* of where one *app*'s *entry* belongs and how it gets
   there. It gives a *location*, a path inside that location's *base directory*,
   and a *relocation*. For example, `git`'s rule moves `.gitconfig` to
   `git/config` in the config base directory.
@@ -90,15 +93,15 @@ there, or why they stay put.
   `LESSHISTFILE` for `less`. The *report* shows it beside the *action*.
 - **unsupported app**: an *app* whose *entries* can't be relocated at all, so no
   *rule* claims them.
-- **unsupported entry**: a declaration naming one *entry* an *unsupported app*
+- **unsupported entry**: a *declaration* naming one *entry* an *unsupported app*
   owns, together with the *obstacle* that keeps it in place. It takes the place
   of a *rule*, one per entry, since each entry can have its own obstacle.
 - **obstacle**: the reason an *unsupported entry* can't be relocated. `bash`,
   for example, reads `.bashrc` from a fixed path before any variable applies.
   The *report* shows it beside the skipped entry.
-- **rule table**: every *rule* together with every *unsupported entry*, read
-  from the *app files* when a run starts. No *entry* is claimed twice in it,
-  and no rule claims an unsupported entry.
+- **rule table**: every *declaration*, each a *rule* or an *unsupported entry*,
+  read from the *app files* when a run starts. No *entry* is named by more
+  than one declaration in it.
 - **app file**: one JSON file declaring an *app*'s *rules* and *unsupported
   entries*. The tool ships one per app, built into the binary, and reads them
   all into the *rule table*.
@@ -199,9 +202,8 @@ of skipping the declaration at fault.
   other than a *move* or a *symlink*.
 - **note on a move**: the error when an *app file* gives a *move* a *note*,
   which only a *symlink* carries.
-- **duplicate claim**: the error when two *rules* claim the same *entry*.
-- **claimed unsupported entry**: the error when a *rule* claims an entry that
-  is also an *unsupported entry*.
+- **duplicate declaration**: the error when two *declarations* name the same
+  *entry*, whether two *rules*, two *unsupported entries*, or one of each.
 - **invalid target**: the error when a *rule*'s path can't produce a
   *target*, because the path is absolute or leads outside the rule's *base
   directory*. A run only finds it for a rule whose *entry* is in *home*.

@@ -235,6 +235,7 @@ only notices a bad path when that dotfile is in your home directory.
 This tool is not unique in trying to keep a clean `$HOME` directory. Other
 notable examples are:
 
+- [xdg (go)](https://github.com/adrg/xdg)
 - [xdg-ninja](https://github.com/b3nj5m1n/xdg-ninja)
 - [antidot](https://github.com/doron-cohen/antidot)
 
