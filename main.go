@@ -229,25 +229,25 @@ func planFor(home string) (plan.Plan, xdg.BaseDirs, error) {
 // relocation that failed.
 //
 // A failed action doesn't stop the process half as relocations are independent.
-func applyActions(actions plan.Plan) map[plan.Relocation]error {
-	asRelocation := func(action plan.Action, _ int) (plan.Relocation, bool) {
-		relocation, relocates := action.(plan.Relocation)
-		return relocation, relocates
+func applyActions(actions plan.Plan) map[plan.Relocating]error {
+	asRelocating := func(action plan.Action, _ int) (plan.Relocating, bool) {
+		relocating, relocates := action.(plan.Relocating)
+		return relocating, relocates
 	}
 
-	failed := map[plan.Relocation]error{}
+	failed := map[plan.Relocating]error{}
 
-	for _, relocation := range lo.FilterMap(actions, asRelocation) {
-		if err := applyAction(relocation); err != nil {
-			failed[relocation] = err
+	for _, action := range lo.FilterMap(actions, asRelocating) {
+		if err := applyAction(action); err != nil {
+			failed[action] = err
 		}
 	}
 
 	return failed
 }
 
-// applyAction carries out one relocation.
-func applyAction(action plan.Relocation) error {
+// applyAction carries out one relocating action.
+func applyAction(action plan.Relocating) error {
 	switch action := action.(type) {
 	case plan.Move:
 		return fsys.Move(action.Entry().Path, action.Target())

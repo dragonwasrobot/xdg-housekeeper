@@ -300,8 +300,8 @@ var _ = Describe("Outcomes", func() {
 				{Path: "/home/dwr/.gitconfig"},
 				{Path: "/home/dwr/.lesshst"},
 			}, nil)
-			failed := map[plan.Relocation]error{
-				relocationOf(actions, "/home/dwr/.gitconfig"): deniedMkdir(),
+			failed := map[plan.Relocating]error{
+				relocatingOf(actions, "/home/dwr/.gitconfig"): deniedMkdir(),
 			}
 
 			// When reporting the outcomes
@@ -441,9 +441,9 @@ func relPath(raw string) xdg.RelPath {
 	return path
 }
 
-// relocationOf returns the relocation the plan holds for the entry at
+// relocatingOf returns the relocating action the plan holds for the entry at
 // entryPath, failing the spec if the plan relocates no such entry.
-func relocationOf(actions plan.Plan, entryPath string) plan.Relocation {
+func relocatingOf(actions plan.Plan, entryPath string) plan.Relocating {
 	GinkgoHelper()
 
 	action, found := lo.Find(actions, func(action plan.Action) bool {
@@ -451,8 +451,8 @@ func relocationOf(actions plan.Plan, entryPath string) plan.Relocation {
 	})
 	Expect(found).To(BeTrue())
 
-	relocation, relocates := action.(plan.Relocation)
+	relocating, relocates := action.(plan.Relocating)
 	Expect(relocates).To(BeTrue())
 
-	return relocation
+	return relocating
 }

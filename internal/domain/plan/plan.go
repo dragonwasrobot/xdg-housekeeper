@@ -102,11 +102,12 @@ type Managed interface {
 	App() string
 }
 
-// Relocation is an action that moves its entry to a target.
+// Relocating is an action that moves its entry to a target. Every relocating
+// action is Managed: only a rule relocates an entry, and a rule names its app.
 //
 //sumtype:decl
-type Relocation interface {
-	Action
+type Relocating interface {
+	Managed
 
 	// Target returns the path the entry relocates to.
 	Target() xdg.Target
@@ -128,7 +129,7 @@ func (m Move) App() string { return m.app }
 // Entry implements Action.
 func (m Move) Entry() Entry { return m.entry }
 
-// Target implements Relocation.
+// Target implements Relocating.
 func (m Move) Target() xdg.Target { return m.target }
 
 // Symlink relocates the entry to its target and leaves a link at the old
@@ -149,7 +150,7 @@ func (s Symlink) App() string { return s.app }
 // Entry implements Action. Its path is also where the link is left behind.
 func (s Symlink) Entry() Entry { return s.entry }
 
-// Target implements Relocation.
+// Target implements Relocating.
 func (s Symlink) Target() xdg.Target { return s.target }
 
 // Note returns what the user has to do to make the link redundant.
