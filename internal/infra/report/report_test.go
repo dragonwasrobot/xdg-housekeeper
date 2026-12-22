@@ -380,7 +380,8 @@ func deniedMkdir() error {
 }
 
 // actionsFor returns the corresponding plan for the specified entries, with
-// states standing in for what a probe found at their targets.
+// states standing in for what a probe found at their targets: a target the
+// states do not name was found free.
 func actionsFor(
 	entries []plan.Entry,
 	states map[xdg.Target]plan.TargetState,
@@ -388,8 +389,12 @@ func actionsFor(
 	GinkgoHelper()
 
 	survey := plan.Claim(entries, ruleTable(), baseDirs)
+	found := lo.SliceToMap(survey.Targets(),
+		func(target xdg.Target) (xdg.Target, plan.TargetState) {
+			return target, plan.TargetFree{}
+		})
 
-	return plan.Build(survey, states)
+	return plan.Build(survey, lo.Assign(found, states))
 }
 
 // ruleTable returns the rule table the specs plan against: a move rule for
