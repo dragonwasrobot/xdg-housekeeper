@@ -120,5 +120,7 @@ var _ = Describe("Parse", func() {
 			[]string{"apply", "extra"}),
 		table.Entry("because only the apply command asks for a confirmation",
 			[]string{"plan", "--yes"}),
+		table.Entry("because the home flag names no directory",
+			[]string{"--home", "", "plan"}),
 	)
 })
