@@ -133,8 +133,16 @@ func newFlagSet() (*flag.FlagSet, *flagValues) {
 
 	var values flagValues
 
-	flags.StringVar(&values.home, "home", "",
-		"treat DIR as your home directory instead of $HOME")
+	flags.Func("home", "treat DIR as your home directory instead of $HOME",
+		func(value string) error {
+			if value == "" {
+				return errors.New("names no directory")
+			}
+
+			values.home = value
+
+			return nil
+		})
 	flags.BoolVar(&values.yes, "yes", false,
 		"change things without asking first")
 
