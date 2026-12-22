@@ -81,8 +81,21 @@ func Claim(entries []Entry, table rules.Table, baseDirs xdg.BaseDirs) Survey {
 // Plan is the ordered set of actions covering every entry found in home.
 type Plan []Action
 
-// Action is what a plan emits for one entry: either relocating the entry to its
-// target, or skipping it and leaving it where it is.
+// Action is what a plan does for a given entry. If the entry is claimed by a
+// rule it becomes a Managed action, otherwise it becomes an Unmanaged action.
+// A Managed action is a Relocating action when it moves the entry to its
+// target; every other action leaves the entry where it is. This gives us the
+// following type hierarchy:
+//
+//	Action             Entry()
+//	├── Managed        + App()
+//	│   ├── Relocating + Target()
+//	│   │   ├── Move
+//	│   │   └── Symlink
+//	│   ├── Occupied
+//	│   ├── Blocked
+//	│   └── Unsupported
+//	└── Unmanaged
 //
 //sumtype:decl
 type Action interface {
@@ -102,11 +115,11 @@ type Managed interface {
 	App() string
 }
 
-// Relocation is an action that moves its entry to a target.
+// Relocating is an action that moves its entry to a target.
 //
 //sumtype:decl
-type Relocation interface {
-	Action
+type Relocating interface {
+	Managed
 
 	// Target returns the path the entry relocates to.
 	Target() xdg.Target
@@ -128,11 +141,11 @@ func (m Move) App() string { return m.app }
 // Entry implements Action.
 func (m Move) Entry() Entry { return m.entry }
 
-// Target implements Relocation.
+// Target implements Relocating.
 func (m Move) Target() xdg.Target { return m.target }
 
-// Symlink relocates the entry to its target and leaves a link at the old
-// path, so an app that cannot be pointed at the new location keeps working.
+// Symlink relocates the entry to its target and leaves a link at the old path,
+// so an app that cannot be pointed at the new location keeps working.
 type Symlink struct {
 	app    string
 	entry  Entry
@@ -149,7 +162,7 @@ func (s Symlink) App() string { return s.app }
 // Entry implements Action. Its path is also where the link is left behind.
 func (s Symlink) Entry() Entry { return s.entry }
 
-// Target implements Relocation.
+// Target implements Relocating.
 func (s Symlink) Target() xdg.Target { return s.target }
 
 // Note returns what the user has to do to make the link redundant.
