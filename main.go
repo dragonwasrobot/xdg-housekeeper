@@ -113,8 +113,15 @@ func runHousekeeping(
 	case cli.ConfirmationWithheld:
 		return false, runPlan(home, stdout)
 
-	case cli.ConfirmationAsked, cli.ConfirmationGiven:
-		return runApply(home, confirmation, stdin, stdout)
+	case cli.ConfirmationAsked:
+		askUser := func() (bool, error) { return confirm(stdin, stdout) }
+
+		return runApply(home, askUser, stdout)
+
+	case cli.ConfirmationGiven:
+		confirmedUpFront := func() (bool, error) { return true, nil }
+
+		return runApply(home, confirmedUpFront, stdout)
 
 	default:
 		panic(fmt.Sprintf("undefined confirmation %q", confirmation))
@@ -145,12 +152,14 @@ func (e actionsFailedError) Error() string {
 	return fmt.Sprintf("%d actions failed", e.count)
 }
 
-// runApply reports the plan, carries it out and reports what came of it. It
-// reports whether it got as far as carrying the plan out.
+// Confirmed returns whether the plan was confirmed
+type Confirmed func() (bool, error)
+
+// runApply reports the plan, applies it out once confirmed, and reports whether
+// it ran without any errors.
 func runApply(
 	home string,
-	confirmation cli.Confirmation,
-	stdin io.Reader,
+	confirmed Confirmed,
 	stdout io.Writer,
 ) (bool, error) {
 	actions, baseDirs, err := planFor(home)
@@ -163,15 +172,13 @@ func runApply(
 		return false, err
 	}
 
-	if confirmation == cli.ConfirmationAsked {
-		confirmed, err := confirm(stdin, stdout)
-		if err != nil {
-			return false, err
-		}
+	approved, err := confirmed()
+	if err != nil {
+		return false, err
+	}
 
-		if !confirmed {
-			return false, writeOut(stdout, report.Declined(actions))
-		}
+	if !approved {
+		return false, writeOut(stdout, report.Declined(actions))
 	}
 
 	failed := applyActions(actions)
