@@ -2,6 +2,7 @@ package rules
 
 import (
 	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
 	. "github.com/onsi/ginkgo/v2/dsl/core"
 	. "github.com/onsi/gomega"
 
@@ -29,6 +30,7 @@ var _ = Describe("BuildTable", func() {
 			Expect(table).To(BeComparableTo(
 				Table{rules: rules, unsupported: unsupported},
 				cmp.AllowUnexported(Table{}),
+				cmpopts.EquateComparable(xdg.RelPath{}),
 			))
 		})
 	})
@@ -39,7 +41,7 @@ var _ = Describe("BuildTable", func() {
 			claimer := gitRule()
 			rival := gitRule()
 			rival.App = "git-lfs"
-			rival.RelPath = "git-lfs/config"
+			rival.RelPath = relPath("git-lfs/config")
 
 			// When building the rule table
 			_, err := BuildTable([]Rule{claimer, rival}, nil)
@@ -75,7 +77,17 @@ func gitRule() Rule {
 		App:        "git",
 		EntryName:  ".gitconfig",
 		Location:   xdg.LocationConfig,
-		RelPath:    "git/config",
+		RelPath:    relPath("git/config"),
 		Relocation: RelocationMove{},
 	}
+}
+
+// relPath returns raw as a relative path, failing the spec if it is invalid.
+func relPath(raw string) xdg.RelPath {
+	GinkgoHelper()
+
+	path, err := xdg.ParseRelPath(raw)
+	Expect(err).NotTo(HaveOccurred())
+
+	return path
 }

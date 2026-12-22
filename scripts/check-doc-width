@@ -3,13 +3,12 @@
 # Flags Markdown prose lines wider than 80 characters, so a doc stays readable
 # in a terminal beside the code it describes.
 #
-# Four exemptions, all of them lines that cannot be rewrapped. A fenced code
-# block is quoted as it is written; the architecture tree and the
-# `ErrInvalidTarget` declaration in `CLAUDE.md` both sit past the limit for that
-# reason. A table row carries its own layout. YAML frontmatter is a single-line
-# field by format. A link reference definition is a label and a URL, and a URL
-# has no break point — which is why a long link is written in that form here,
-# keeping the prose that refers to it inside the limit.
+# Four exemptions, all of them lines that cannot be rewrapped:
+#
+# - A fenced code block.
+# - A table row.
+# - YAML frontmatter.
+# - A link reference.
 
 use strict;
 use warnings;

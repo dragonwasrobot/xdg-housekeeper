@@ -373,8 +373,7 @@ func actionsFor(
 ) plan.Plan {
 	GinkgoHelper()
 
-	survey, err := plan.Claim(entries, ruleTable(), baseDirs)
-	Expect(err).NotTo(HaveOccurred())
+	survey := plan.Claim(entries, ruleTable(), baseDirs)
 
 	return plan.Build(survey, states)
 }
@@ -391,14 +390,14 @@ func ruleTable() rules.Table {
 				App:        "git",
 				EntryName:  ".gitconfig",
 				Location:   xdg.LocationConfig,
-				RelPath:    "git/config",
+				RelPath:    relPath("git/config"),
 				Relocation: rules.RelocationMove{},
 			},
 			{
 				App:       "less",
 				EntryName: ".lesshst",
 				Location:  xdg.LocationState,
-				RelPath:   "less/history",
+				RelPath:   relPath("less/history"),
 				Relocation: rules.RelocationSymlink{
 					Note: "set LESSHISTFILE to make less use the new path " +
 						"directly",
@@ -408,7 +407,7 @@ func ruleTable() rules.Table {
 				App:       "wget",
 				EntryName: ".wgetrc",
 				Location:  xdg.LocationConfig,
-				RelPath:   "wget/wgetrc",
+				RelPath:   relPath("wget/wgetrc"),
 				Relocation: rules.RelocationSymlink{
 					Note: "set WGETRC to make wget use the new path directly",
 				},
@@ -430,6 +429,16 @@ func ruleTable() rules.Table {
 	Expect(err).NotTo(HaveOccurred())
 
 	return table
+}
+
+// relPath returns raw as a relative path, failing the spec if it is invalid.
+func relPath(raw string) xdg.RelPath {
+	GinkgoHelper()
+
+	path, err := xdg.ParseRelPath(raw)
+	Expect(err).NotTo(HaveOccurred())
+
+	return path
 }
 
 // relocationOf returns the relocation the plan holds for the entry at

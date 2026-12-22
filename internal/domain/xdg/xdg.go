@@ -7,17 +7,17 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"strings"
 )
 
 // ErrInvalidHome reports that the home directory is unset or relative, leaving
 // every location's default with nothing to resolve against.
 var ErrInvalidHome = errors.New("home directory is not an absolute path")
 
-// ErrInvalidTarget reports that a location and relative path name no target:
-// the relative path is actually absolute, or it resolves outside its location's
-// base directory.
-var ErrInvalidTarget = errors.New("target is not inside an XDG base directory")
+// ErrInvalidRelPath reports when a relative path is invalid, i.e. it is
+// absolute, points outside of its base directory, or the base directory itself.
+var ErrInvalidRelPath = errors.New(
+	"relative path does not stay inside its base directory",
+)
 
 // Location specifies which XDG base directory an entry belongs in.
 type Location string
@@ -102,24 +102,34 @@ func base(candidatePath string, fallbackPath string) string {
 	return basePath
 }
 
+// RelPath is a relative path inside a base directory. It is only constructed
+// via ParseRelPath, which produces a cleaned path for easier comparison.
+type RelPath struct {
+	path string
+}
+
+// ParseRelPath returns raw as a relative path. It fails with ErrInvalidRelPath
+// if raw is not actually relative within a base directory.
+func ParseRelPath(raw string) (RelPath, error) {
+	cleanPath := filepath.Clean(raw)
+	isBase := cleanPath == "."
+	isInsideBase := filepath.IsLocal(raw) && !isBase
+
+	if !isInsideBase {
+		return RelPath{}, fmt.Errorf("path %q: %w", raw, ErrInvalidRelPath)
+	}
+
+	return RelPath{path: cleanPath}, nil
+}
+
 // Target is the absolute path an Entry resolves to, derived from its location
 // and the path its rule gives relative to that location's base.
 type Target string
 
-// Target resolves relPath, a path relative to location's base directory, into
-// the absolute target it specifies. It fails with ErrInvalidTarget unless
-// relPath specifies something inside that base directory, and panics on a
-// location this package does not define.
-func (b BaseDirs) Target(relPath string, location Location) (Target, error) {
-	basePath := b.BaseDir(location)
-	targetPath := filepath.Join(basePath, relPath)
-	insideBase := !filepath.IsAbs(relPath) && within(targetPath, basePath)
-
-	if !insideBase {
-		return "", fmt.Errorf("resolve %q: %w", relPath, ErrInvalidTarget)
-	}
-
-	return Target(targetPath), nil
+// Target resolves relPath against location's base directory into the absolute
+// target it specifies. It panics on a location this package does not define.
+func (b BaseDirs) Target(relPath RelPath, location Location) Target {
+	return Target(filepath.Join(b.BaseDir(location), relPath.path))
 }
 
 // BaseDir returns the absolute base directory that location resolves to. It
@@ -141,10 +151,4 @@ func (b BaseDirs) BaseDir(location Location) string {
 	default:
 		panic(fmt.Sprintf("undefined location %q", location))
 	}
-}
-
-// within reports whether path exists inside dir. A path equal to dir is not
-// within it, since a target is something dir contains, never dir itself.
-func within(path string, dir string) bool {
-	return strings.HasPrefix(path, dir+string(filepath.Separator))
 }
