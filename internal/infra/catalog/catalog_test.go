@@ -6,6 +6,7 @@ import (
 	"testing/fstest"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
 	. "github.com/onsi/ginkgo/v2/dsl/core"
 	"github.com/onsi/ginkgo/v2/dsl/table"
 	. "github.com/onsi/gomega"
@@ -30,8 +31,7 @@ var _ = Describe("Load", func() {
 
 			want, err := rules.BuildTable([]rules.Rule{gitRule()}, nil)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(loaded).To(BeComparableTo(want,
-				cmp.AllowUnexported(rules.Table{})))
+			Expect(loaded).To(BeComparableTo(want, tableFields()))
 		})
 	})
 
@@ -50,8 +50,7 @@ var _ = Describe("Load", func() {
 
 			want, err := rules.BuildTable([]rules.Rule{lessRule()}, nil)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(loaded).To(BeComparableTo(want,
-				cmp.AllowUnexported(rules.Table{})))
+			Expect(loaded).To(BeComparableTo(want, tableFields()))
 		})
 	})
 
@@ -71,8 +70,7 @@ var _ = Describe("Load", func() {
 			want, err := rules.BuildTable(nil,
 				[]rules.UnsupportedEntry{bashrcEntry()})
 			Expect(err).NotTo(HaveOccurred())
-			Expect(loaded).To(BeComparableTo(want,
-				cmp.AllowUnexported(rules.Table{})))
+			Expect(loaded).To(BeComparableTo(want, tableFields()))
 		})
 	})
 
@@ -96,8 +94,7 @@ var _ = Describe("Load", func() {
 				[]rules.UnsupportedEntry{bashrcEntry()},
 			)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(loaded).To(BeComparableTo(want,
-				cmp.AllowUnexported(rules.Table{})))
+			Expect(loaded).To(BeComparableTo(want, tableFields()))
 		})
 	})
 
@@ -152,6 +149,15 @@ var _ = Describe("Load", func() {
 			table.Entry("because it names no app",
 				`"app": "git",`, ``,
 				ErrMissingApp),
+			table.Entry("because it gives a rule an absolute path",
+				`"relPath": "git/config"`, `"relPath": "/git/config"`,
+				xdg.ErrInvalidTarget),
+			table.Entry("because it gives a rule a path leading outside its base directory",
+				`"relPath": "git/config"`, `"relPath": "../git/config"`,
+				xdg.ErrInvalidTarget),
+			table.Entry("because it gives a rule a path naming its base directory itself",
+				`"relPath": "git/config"`, `"relPath": "."`,
+				xdg.ErrInvalidTarget),
 		)
 	})
 })
@@ -202,7 +208,7 @@ func gitRule() rules.Rule {
 		App:        "git",
 		EntryName:  ".gitconfig",
 		Location:   xdg.LocationConfig,
-		RelPath:    "git/config",
+		RelPath:    relPath("git/config"),
 		Relocation: rules.RelocationMove{},
 	}
 }
@@ -213,11 +219,29 @@ func lessRule() rules.Rule {
 		App:       "less",
 		EntryName: ".lesshst",
 		Location:  xdg.LocationState,
-		RelPath:   "less/history",
+		RelPath:   relPath("less/history"),
 		Relocation: rules.RelocationSymlink{
 			Note: "set LESSHISTFILE to make less use the new path directly",
 		},
 	}
+}
+
+// tableFields lets two rule tables be compared, down to their relative paths.
+func tableFields() cmp.Option {
+	return cmp.Options{
+		cmp.AllowUnexported(rules.Table{}),
+		cmpopts.EquateComparable(xdg.RelPath{}),
+	}
+}
+
+// relPath returns raw as a relative path, failing the spec if it is invalid.
+func relPath(raw string) xdg.RelPath {
+	GinkgoHelper()
+
+	path, err := xdg.ParseRelPath(raw)
+	Expect(err).NotTo(HaveOccurred())
+
+	return path
 }
 
 // bashrcEntry returns the unsupported entry bashAppFile declares.

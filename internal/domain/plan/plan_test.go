@@ -4,6 +4,7 @@ import (
 	"github.com/dragonwasrobot/xdg-housekeeper/internal/domain/rules"
 	"github.com/dragonwasrobot/xdg-housekeeper/internal/domain/xdg"
 	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
 	. "github.com/onsi/ginkgo/v2/dsl/core"
 	. "github.com/onsi/gomega"
 )
@@ -27,10 +28,9 @@ var _ = Describe("Claim", func() {
 			entries := []Entry{{Path: "/home/dwr/.gitconfig"}}
 
 			// When claiming the entries
-			survey, err := Claim(entries, ruleTable(), baseDirs)
+			survey := Claim(entries, ruleTable(), baseDirs)
 
 			// Then the rule that claims it reports the entry and its target
-			Expect(err).NotTo(HaveOccurred())
 			Expect(survey).To(BeComparableTo(Survey{
 				entries: entries,
 				candidates: []Candidate{
@@ -41,7 +41,7 @@ var _ = Describe("Claim", func() {
 					},
 				},
 				unsupported: []rules.UnsupportedEntry{bashrcEntry()},
-			}, cmp.AllowUnexported(Survey{})))
+			}, surveyFields()))
 		})
 	})
 
@@ -51,15 +51,14 @@ var _ = Describe("Claim", func() {
 			entries := []Entry{{Path: "/home/dwr/.bashrc"}}
 
 			// When claiming the entries
-			survey, err := Claim(entries, ruleTable(), baseDirs)
+			survey := Claim(entries, ruleTable(), baseDirs)
 
 			// Then there is nothing to relocate
-			Expect(err).NotTo(HaveOccurred())
 			Expect(survey).To(BeComparableTo(Survey{
 				entries:     entries,
 				candidates:  []Candidate{},
 				unsupported: []rules.UnsupportedEntry{bashrcEntry()},
-			}, cmp.AllowUnexported(Survey{})))
+			}, surveyFields()))
 		})
 	})
 })
@@ -338,7 +337,7 @@ var _ = Describe("Build", func() {
 			}
 			gitAttributes := gitRule()
 			gitAttributes.EntryName = ".gitattributes"
-			gitAttributes.RelPath = "git/attributes"
+			gitAttributes.RelPath = relPath("git/attributes")
 
 			survey := Survey{
 				entries: entries,
@@ -418,6 +417,15 @@ func actionFields() cmp.Option {
 	)
 }
 
+// surveyFields lets two surveys be compared, down to the relative paths of the
+// rules their candidates hold.
+func surveyFields() cmp.Option {
+	return cmp.Options{
+		cmp.AllowUnexported(Survey{}),
+		cmpopts.EquateComparable(xdg.RelPath{}),
+	}
+}
+
 // ruleTable contains a git rule and an unsupported .bashrc entry.
 func ruleTable() rules.Table {
 	GinkgoHelper()
@@ -437,7 +445,7 @@ func gitRule() rules.Rule {
 		App:        "git",
 		EntryName:  ".gitconfig",
 		Location:   xdg.LocationConfig,
-		RelPath:    "git/config",
+		RelPath:    relPath("git/config"),
 		Relocation: rules.RelocationMove{},
 	}
 }
@@ -448,7 +456,7 @@ func lessRule() rules.Rule {
 		App:       "less",
 		EntryName: ".lesshst",
 		Location:  xdg.LocationState,
-		RelPath:   "less/history",
+		RelPath:   relPath("less/history"),
 		Relocation: rules.RelocationSymlink{
 			Note: "set LESSHISTFILE to make less use the new path directly",
 		},
@@ -461,11 +469,21 @@ func wgetRule() rules.Rule {
 		App:       "wget",
 		EntryName: ".wgetrc",
 		Location:  xdg.LocationConfig,
-		RelPath:   "wget/wgetrc",
+		RelPath:   relPath("wget/wgetrc"),
 		Relocation: rules.RelocationSymlink{
 			Note: "set WGETRC to make wget use the new path directly",
 		},
 	}
+}
+
+// relPath returns raw as a relative path, failing the spec if it is invalid.
+func relPath(raw string) xdg.RelPath {
+	GinkgoHelper()
+
+	path, err := xdg.ParseRelPath(raw)
+	Expect(err).NotTo(HaveOccurred())
+
+	return path
 }
 
 // bashrcEntry returns the unsupported entry naming .bashrc.

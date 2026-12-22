@@ -16,7 +16,7 @@ type Rule struct {
 	App        string
 	EntryName  string
 	Location   xdg.Location
-	RelPath    string
+	RelPath    xdg.RelPath
 	Relocation Relocation
 }
 

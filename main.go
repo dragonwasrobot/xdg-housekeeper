@@ -293,10 +293,7 @@ func buildPlan(home string, baseDirs xdg.BaseDirs) (plan.Plan, error) {
 		return nil, err
 	}
 
-	survey, err := plan.Claim(entries, table, baseDirs)
-	if err != nil {
-		return nil, err
-	}
+	survey := plan.Claim(entries, table, baseDirs)
 
 	states, err := fsys.Probe(survey.Targets())
 	if err != nil {

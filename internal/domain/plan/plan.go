@@ -51,9 +51,7 @@ func (s Survey) Targets() []xdg.Target {
 // Claim surveys the entries in home against the rule table, pairing each with
 // the candidate its rule produced. An entry no rule claims yields no candidate
 // but stays in the survey, since the plan still has to account for it.
-func Claim(
-	entries []Entry, table rules.Table, baseDirs xdg.BaseDirs,
-) (Survey, error) {
+func Claim(entries []Entry, table rules.Table, baseDirs xdg.BaseDirs) Survey {
 	claimedBy := lo.KeyBy(table.Rules(), func(rule rules.Rule) string {
 		return rule.EntryName
 	})
@@ -66,16 +64,10 @@ func Claim(
 			continue
 		}
 
-		targetPath, err := baseDirs.Target(rule.RelPath, rule.Location)
-		if err != nil {
-			return Survey{}, fmt.Errorf("resolve target for %q: %w",
-				rule.App, err)
-		}
-
 		candidates = append(candidates, Candidate{
 			Rule:   rule,
 			Entry:  entry,
-			Target: targetPath,
+			Target: baseDirs.Target(rule.RelPath, rule.Location),
 		})
 	}
 
@@ -83,7 +75,7 @@ func Claim(
 		entries:     entries,
 		candidates:  candidates,
 		unsupported: table.UnsupportedEntries(),
-	}, nil
+	}
 }
 
 // Plan is the ordered set of actions covering every entry found in home.
