@@ -25,56 +25,73 @@ func (e Entry) Name() string {
 	return filepath.Base(e.Path)
 }
 
-// Candidate pairs a rule with the entry it claims and its intended target.
-// A candidate only exists for a rule whose entry is present in home.
-type Candidate struct {
-	Rule   rules.Rule
-	Entry  Entry
-	Target xdg.Target
+// candidate pairs the entry a rule claims with the app owning it, how the rule
+// relocates it, and the target the rule resolved to. A candidate only exists
+// for a rule whose entry is present in home.
+type candidate struct {
+	app        string
+	entry      Entry
+	relocation rules.Relocation
+	target     xdg.Target
 }
 
-// Survey is every entry found in home together with the candidates its rules
-// produced, and the unsupported entries that can't be relocated.
+// Survey is every entry found in home, split by whether the plan still needs a
+// probe to settle it: a candidate where a rule claims the entry, and an action
+// already settled where an unsupported app owns it or nothing claims it.
 type Survey struct {
-	entries     []Entry
-	candidates  []Candidate
-	unsupported []rules.UnsupportedEntry
+	candidates []candidate
+	settled    []Action
 }
 
 // Targets returns the target every candidate resolved to.
 func (s Survey) Targets() []xdg.Target {
-	return lo.Map(s.candidates, func(candidate Candidate, _ int) xdg.Target {
-		return candidate.Target
+	return lo.Map(s.candidates, func(c candidate, _ int) xdg.Target {
+		return c.target
 	})
 }
 
-// Claim surveys the entries in home against the rule table, pairing each with
-// the candidate its rule produced. An entry no rule claims yields no candidate
-// but stays in the survey, since the plan still has to account for it.
+// Claim surveys the entries in home against the rule table, pairing each entry
+// a rule claims with its candidate and settling the rest: an unsupported app's
+// entry by the obstacle keeping it in place, and an entry the table never
+// names as unmanaged.
 func Claim(entries []Entry, table rules.Table, baseDirs xdg.BaseDirs) Survey {
-	claimedBy := lo.KeyBy(table.Rules(), func(rule rules.Rule) string {
-		return rule.EntryName
-	})
-	candidates := make([]Candidate, 0, len(entries))
+	survey := Survey{candidates: make([]candidate, 0, len(entries))}
 
 	for _, entry := range entries {
-		rule, claimed := claimedBy[entry.Name()]
+		declaration, declared := table.Declaration(entry.Name())
+		if !declared {
+			survey.settled = append(survey.settled, Unmanaged{entry: entry})
 
-		if !claimed {
 			continue
 		}
 
-		candidates = append(candidates, Candidate{
-			Rule:   rule,
-			Entry:  entry,
-			Target: baseDirs.Target(rule.RelPath, rule.Location),
-		})
+		switch declaration := declaration.(type) {
+		case rules.Rule:
+			survey.candidates = append(survey.candidates,
+				candidateFor(entry, declaration, baseDirs))
+
+		case rules.UnsupportedEntry:
+			survey.settled = append(survey.settled, Unsupported{
+				app:      declaration.App,
+				entry:    entry,
+				obstacle: declaration.Obstacle,
+			})
+		}
 	}
 
-	return Survey{
-		entries:     entries,
-		candidates:  candidates,
-		unsupported: table.UnsupportedEntries(),
+	return survey
+}
+
+// candidateFor pairs the entry with the rule claiming it and the target the
+// rule resolves to.
+func candidateFor(
+	entry Entry, rule rules.Rule, baseDirs xdg.BaseDirs,
+) candidate {
+	return candidate{
+		app:        rule.App,
+		entry:      entry,
+		relocation: rule.Relocation,
+		target:     baseDirs.Target(rule.RelPath, rule.Location),
 	}
 }
 
@@ -254,26 +271,21 @@ type TargetBlocked struct {
 // isTargetState implements TargetState.
 func (TargetBlocked) isTargetState() {}
 
-// Build derives the action every entry in the survey calls for, using the
+// Build derives the action every candidate in the survey calls for, using the
 // probed states to tell the entries with a free target from the ones the plan
-// has to skip.
+// has to skip, and orders them alongside the actions the survey settled.
 func Build(survey Survey, states map[xdg.Target]TargetState) Plan {
-	actions := make([]Action, 0, len(survey.entries))
-
-	actions = append(actions, relocations(survey, states)...)
-	actions = append(actions, skips(survey)...)
-
-	return ordered(actions)
+	return ordered(append(relocations(survey, states), survey.settled...))
 }
 
 // relocations derives the action for every entry covered by a candidate.
 func relocations(survey Survey, states map[xdg.Target]TargetState) []Action {
-	actionFor := func(candidate Candidate, _ int) Action {
-		if skip, skipped := checkRelocationSkip(candidate, states); skipped {
+	actionFor := func(c candidate, _ int) Action {
+		if skip, skipped := checkRelocationSkip(c, states); skipped {
 			return skip
 		}
 
-		return relocationFor(candidate)
+		return relocationFor(c)
 	}
 
 	return lo.Map(survey.candidates, actionFor)
@@ -283,28 +295,19 @@ func relocations(survey Survey, states map[xdg.Target]TargetState) []Action {
 // state stops it from relocating, and whether it does. It panics on a target
 // the probe never reached.
 func checkRelocationSkip(
-	candidate Candidate, states map[xdg.Target]TargetState,
+	c candidate, states map[xdg.Target]TargetState,
 ) (Action, bool) {
-	rule := candidate.Rule
-	state := states[candidate.Target]
+	state := states[c.target]
 
 	switch state := state.(type) {
 	case TargetFree:
 		return nil, false
 
 	case TargetOccupied:
-		return Occupied{
-			app:    rule.App,
-			entry:  candidate.Entry,
-			target: candidate.Target,
-		}, true
+		return Occupied{app: c.app, entry: c.entry, target: c.target}, true
 
 	case TargetBlocked:
-		return Blocked{
-			app:     rule.App,
-			entry:   candidate.Entry,
-			blocker: state.Blocker,
-		}, true
+		return Blocked{app: c.app, entry: c.entry, blocker: state.Blocker}, true
 	}
 
 	panic(fmt.Sprintf("undefined target state %T", state))
@@ -312,66 +315,21 @@ func checkRelocationSkip(
 
 // relocationFor returns the action for the relocation the candidate's rule
 // declares. It panics on a rule declaring no relocation.
-func relocationFor(candidate Candidate) Action {
-	rule := candidate.Rule
-
-	switch relocation := rule.Relocation.(type) {
+func relocationFor(c candidate) Action {
+	switch relocation := c.relocation.(type) {
 	case rules.RelocationMove:
-		return Move{
-			app:    rule.App,
-			entry:  candidate.Entry,
-			target: candidate.Target,
-		}
+		return Move{app: c.app, entry: c.entry, target: c.target}
 
 	case rules.RelocationSymlink:
 		return Symlink{
-			app:    rule.App,
-			entry:  candidate.Entry,
-			target: candidate.Target,
+			app:    c.app,
+			entry:  c.entry,
+			target: c.target,
 			note:   relocation.Note,
 		}
 	}
 
-	panic(fmt.Sprintf("rule for %q declares no relocation", rule.App))
-}
-
-// skips derives the action for every unclaimed entry.
-func skips(survey Survey) []Action {
-	claimedPaths := lo.KeyBy(survey.candidates, func(candidate Candidate) string {
-		return candidate.Entry.Path
-	})
-
-	unsupportedEntries := lo.KeyBy(survey.unsupported,
-		func(entry rules.UnsupportedEntry) string {
-			return entry.EntryName
-		})
-
-	skipFor := func(entry Entry, _ int) (Action, bool) {
-		return checkUnclaimedSkip(entry, claimedPaths, unsupportedEntries)
-	}
-
-	return lo.FilterMap(survey.entries, skipFor)
-}
-
-// checkUnclaimedSkip returns the action that skips an entry no rule claims, and
-// whether no rule claims it.
-func checkUnclaimedSkip(entry Entry,
-	claimedPaths map[string]Candidate,
-	unsupportedEntries map[string]rules.UnsupportedEntry) (Action, bool) {
-	if _, isClaimed := claimedPaths[entry.Path]; isClaimed {
-		return nil, false
-	}
-
-	unsupported, named := unsupportedEntries[entry.Name()]
-	if !named {
-		return Unmanaged{entry: entry}, true
-	}
-
-	return Unsupported{
-		app:      unsupported.App,
-		entry:    entry,
-		obstacle: unsupported.Obstacle,
-	}, true
+	panic(fmt.Sprintf("rule for %q declares no relocation", c.app))
 }
 
 // ordered deterministically sorts the plan, first by the app that owns an

@@ -29,7 +29,7 @@ var _ = Describe("Load", func() {
 			// Then the table holds the rule the file declares
 			Expect(err).NotTo(HaveOccurred())
 
-			want, err := rules.BuildTable([]rules.Rule{gitRule()}, nil)
+			want, err := rules.BuildTable([]rules.Declaration{gitRule()})
 			Expect(err).NotTo(HaveOccurred())
 			Expect(loaded).To(BeComparableTo(want, tableFields()))
 		})
@@ -48,7 +48,7 @@ var _ = Describe("Load", func() {
 			// Then the table holds the rule, linked back with its note
 			Expect(err).NotTo(HaveOccurred())
 
-			want, err := rules.BuildTable([]rules.Rule{lessRule()}, nil)
+			want, err := rules.BuildTable([]rules.Declaration{lessRule()})
 			Expect(err).NotTo(HaveOccurred())
 			Expect(loaded).To(BeComparableTo(want, tableFields()))
 		})
@@ -67,8 +67,7 @@ var _ = Describe("Load", func() {
 			// Then the table holds the entry, with what keeps it in place
 			Expect(err).NotTo(HaveOccurred())
 
-			want, err := rules.BuildTable(nil,
-				[]rules.UnsupportedEntry{bashrcEntry()})
+			want, err := rules.BuildTable([]rules.Declaration{bashrcEntry()})
 			Expect(err).NotTo(HaveOccurred())
 			Expect(loaded).To(BeComparableTo(want, tableFields()))
 		})
@@ -89,10 +88,9 @@ var _ = Describe("Load", func() {
 			// Then the table holds what every file declares
 			Expect(err).NotTo(HaveOccurred())
 
-			want, err := rules.BuildTable(
-				[]rules.Rule{gitRule(), lessRule()},
-				[]rules.UnsupportedEntry{bashrcEntry()},
-			)
+			want, err := rules.BuildTable([]rules.Declaration{
+				bashrcEntry(), gitRule(), lessRule(),
+			})
 			Expect(err).NotTo(HaveOccurred())
 			Expect(loaded).To(BeComparableTo(want, tableFields()))
 		})

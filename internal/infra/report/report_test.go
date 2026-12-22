@@ -403,48 +403,43 @@ func actionsFor(
 func ruleTable() rules.Table {
 	GinkgoHelper()
 
-	table, err := rules.BuildTable(
-		[]rules.Rule{
-			{
-				App:        "git",
-				EntryName:  ".gitconfig",
-				Location:   xdg.LocationConfig,
-				RelPath:    relPath("git/config"),
-				Relocation: rules.RelocationMove{},
-			},
-			{
-				App:       "less",
-				EntryName: ".lesshst",
-				Location:  xdg.LocationState,
-				RelPath:   relPath("less/history"),
-				Relocation: rules.RelocationSymlink{
-					Note: "set LESSHISTFILE to make less use the new path " +
-						"directly",
-				},
-			},
-			{
-				App:       "wget",
-				EntryName: ".wgetrc",
-				Location:  xdg.LocationConfig,
-				RelPath:   relPath("wget/wgetrc"),
-				Relocation: rules.RelocationSymlink{
-					Note: "set WGETRC to make wget use the new path directly",
-				},
+	table, err := rules.BuildTable([]rules.Declaration{
+		rules.Rule{
+			App:        "git",
+			EntryName:  ".gitconfig",
+			Location:   xdg.LocationConfig,
+			RelPath:    relPath("git/config"),
+			Relocation: rules.RelocationMove{},
+		},
+		rules.Rule{
+			App:       "less",
+			EntryName: ".lesshst",
+			Location:  xdg.LocationState,
+			RelPath:   relPath("less/history"),
+			Relocation: rules.RelocationSymlink{
+				Note: "set LESSHISTFILE to make less use the new path directly",
 			},
 		},
-		[]rules.UnsupportedEntry{
-			{
-				App:       "bash",
-				EntryName: ".bashrc",
-				Obstacle:  "read from a fixed path before any variable applies",
-			},
-			{
-				App:       "bash",
-				EntryName: ".bash_profile",
-				Obstacle:  "read from a fixed path before any variable applies",
+		rules.Rule{
+			App:       "wget",
+			EntryName: ".wgetrc",
+			Location:  xdg.LocationConfig,
+			RelPath:   relPath("wget/wgetrc"),
+			Relocation: rules.RelocationSymlink{
+				Note: "set WGETRC to make wget use the new path directly",
 			},
 		},
-	)
+		rules.UnsupportedEntry{
+			App:       "bash",
+			EntryName: ".bashrc",
+			Obstacle:  "read from a fixed path before any variable applies",
+		},
+		rules.UnsupportedEntry{
+			App:       "bash",
+			EntryName: ".bash_profile",
+			Obstacle:  "read from a fixed path before any variable applies",
+		},
+	})
 	Expect(err).NotTo(HaveOccurred())
 
 	return table
