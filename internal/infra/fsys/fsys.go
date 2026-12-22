@@ -62,39 +62,47 @@ func isEntry(entryPath string, baseDirPaths []string) bool {
 }
 
 // Probe reports what stands in the way of relocating to each of the specified
-// targets. A target the result does not name is free.
+// targets, naming every one of them in the result.
 func Probe(targets []xdg.Target) (map[xdg.Target]plan.TargetState, error) {
 	states := make(map[xdg.Target]plan.TargetState, len(targets))
 
 	for _, target := range targets {
-		targetPath := string(target)
-
-		// Check using Lstat to account for dangling symlinks.
-		_, err := os.Lstat(targetPath)
-		if err == nil {
-			states[target] = plan.TargetOccupied{}
-
-			continue
-		}
-
-		// Anything but an absent target is an error to report.
-		if !isAbsent(err) {
-			//nolint:errorlint // a *os.PathError is an infra detail
-			return nil, fmt.Errorf("probe target: %v", err)
-		}
-
-		// Check if a non-directory on the path is blocking.
-		blockerPath, blocked, err := blocker(targetPath)
+		state, err := probeTarget(string(target))
 		if err != nil {
 			return nil, err
 		}
 
-		if blocked {
-			states[target] = plan.TargetBlocked{Blocker: blockerPath}
-		}
+		states[target] = state
 	}
 
 	return states, nil
+}
+
+// probeTarget reports what stands in the way of relocating to targetPath.
+func probeTarget(targetPath string) (plan.TargetState, error) {
+	// Check using Lstat to account for dangling symlinks.
+	_, err := os.Lstat(targetPath)
+	if err == nil {
+		return plan.TargetOccupied{}, nil
+	}
+
+	// Anything but an absent target is an error to report.
+	if !isAbsent(err) {
+		//nolint:errorlint // a *os.PathError is an infra detail
+		return nil, fmt.Errorf("probe target: %v", err)
+	}
+
+	// Check if a non-directory on the path is blocking.
+	blockerPath, blocked, err := blocker(targetPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if blocked {
+		return plan.TargetBlocked{Blocker: blockerPath}, nil
+	}
+
+	return plan.TargetFree{}, nil
 }
 
 // blocker returns the file standing between a target and the parent

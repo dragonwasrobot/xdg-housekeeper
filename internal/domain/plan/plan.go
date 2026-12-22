@@ -232,6 +232,13 @@ type TargetState interface {
 	isTargetState()
 }
 
+// TargetFree reports that nothing stands in the way of relocating to the
+// target.
+type TargetFree struct{}
+
+// isTargetState implements TargetState.
+func (TargetFree) isTargetState() {}
+
 // TargetOccupied reports that something already exists at the target.
 type TargetOccupied struct{}
 
@@ -273,13 +280,18 @@ func relocations(survey Survey, states map[xdg.Target]TargetState) []Action {
 }
 
 // checkRelocationSkip returns the action that skips the entry when the probe
-// state stops it from relocating. Returns nil otherwise.
+// state stops it from relocating, and whether it does. It panics on a target
+// the probe never reached.
 func checkRelocationSkip(
 	candidate Candidate, states map[xdg.Target]TargetState,
 ) (Action, bool) {
 	rule := candidate.Rule
+	state := states[candidate.Target]
 
-	switch state := states[candidate.Target].(type) {
+	switch state := state.(type) {
+	case TargetFree:
+		return nil, false
+
 	case TargetOccupied:
 		return Occupied{
 			app:    rule.App,
@@ -295,7 +307,7 @@ func checkRelocationSkip(
 		}, true
 	}
 
-	return nil, false
+	panic(fmt.Sprintf("undefined target state %T", state))
 }
 
 // relocationFor returns the action for the relocation the candidate's rule
