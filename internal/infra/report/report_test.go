@@ -280,9 +280,17 @@ var _ = Describe("Outcomes", func() {
 				{Path: "/home/dwr/.gitconfig"},
 				{Path: "/home/dwr/.lesshst"},
 			}, nil)
+			outcomes := []plan.Outcome{
+				plan.Relocated{
+					Action: relocatingOf(actions, "/home/dwr/.gitconfig"),
+				},
+				plan.Relocated{
+					Action: relocatingOf(actions, "/home/dwr/.lesshst"),
+				},
+			}
 
 			// When reporting outcomes in which nothing failed
-			report := Outcomes(actions, nil)
+			report := Outcomes(actions, outcomes)
 
 			// Then only the count follows what the user already read
 			Expect(report).To(BeComparableTo(
@@ -300,12 +308,18 @@ var _ = Describe("Outcomes", func() {
 				{Path: "/home/dwr/.gitconfig"},
 				{Path: "/home/dwr/.lesshst"},
 			}, nil)
-			failed := map[plan.Relocating]error{
-				relocatingOf(actions, "/home/dwr/.gitconfig"): deniedMkdir(),
+			outcomes := []plan.Outcome{
+				plan.Failed{
+					Action: relocatingOf(actions, "/home/dwr/.gitconfig"),
+					Err:    deniedMkdir(),
+				},
+				plan.Relocated{
+					Action: relocatingOf(actions, "/home/dwr/.lesshst"),
+				},
 			}
 
 			// When reporting the outcomes
-			report := Outcomes(actions, failed)
+			report := Outcomes(actions, outcomes)
 
 			// Then only the failed relocation is spelled out
 			Expect(report).To(BeComparableTo(

@@ -30,9 +30,9 @@ func Applying(actions plan.Plan, home string, baseDirs xdg.BaseDirs) string {
 
 // Outcomes renders what an apply run closes with once the user has read its
 // listings and confirmed its plan: only failing apps and the closing count.
-func Outcomes(actions plan.Plan, failed map[plan.Relocating]error) string {
-	sections := failureSections(actions, failed)
-	sections = append(sections, applySummary(actions, failed))
+func Outcomes(actions plan.Plan, outcomes []plan.Outcome) string {
+	sections := failureSections(plan.Failures(outcomes))
+	sections = append(sections, applySummary(actions, outcomes))
 
 	return "\n" + strings.Join(sections, "\n")
 }
@@ -74,55 +74,38 @@ func baseDirsSection(baseDirs xdg.BaseDirs) string {
 // actionSections renders what a listing holds for the actions an app owns:
 // the lines each action contributes.
 func actionSections(actions []plan.Managed) []string {
-	return appSections(actions, func(action plan.Managed, _ int) []string {
-		return actionLines(action)
-	})
-}
-
-// failureSections renders only the apps whose actions failed, each holding the
-// failures of its actions.
-func failureSections(
-	actions plan.Plan,
-	failed map[plan.Relocating]error) []string {
-	didFail := func(action plan.Action, _ int) bool {
-		return failureOf(action, failed) != nil
-	}
-
-	failedActions := lo.Filter(actions, didFail)
-
-	failureLine := func(err error) string {
-		return fmt.Sprintf("%-8s%v", "failed", err)
-	}
-
-	return appSections(plan.ManagedActions(failedActions),
+	return appSections(actions, plan.Managed.App,
 		func(action plan.Managed, _ int) []string {
-			return []string{failureLine(failureOf(action, failed))}
+			return actionLines(action)
 		})
 }
 
-// failureOf returns the error causing the action to fail, or nil if none.
-func failureOf(action plan.Action, failed map[plan.Relocating]error) error {
-	relocatingAction, relocates := action.(plan.Relocating)
-	if !relocates {
-		return nil
+// failureSections renders only the apps whose relocations failed, each holding
+// the failures of its relocations.
+func failureSections(failures []plan.Failed) []string {
+	failedApp := func(failure plan.Failed) string {
+		return failure.Action.App()
 	}
 
-	return failed[relocatingAction]
+	failureLines := func(failure plan.Failed, _ int) []string {
+		return []string{fmt.Sprintf("%-8s%v", "failed", failure.Err)}
+	}
+
+	return appSections(failures, failedApp, failureLines)
 }
 
-// appSections renders one section per app owning an action, headed by the app's
-// name and holding the specified lines of each action it owns.
-func appSections(
-	actions []plan.Managed,
-	linesFor func(action plan.Managed, index int) []string,
+// appSections renders one section per app owning one of the values, headed by
+// the app's name and holding the specified lines of each value it owns.
+func appSections[T any](
+	values []T,
+	appOf func(value T) string,
+	linesFor func(value T, index int) []string,
 ) []string {
-	owningApp := func(action plan.Managed) string { return action.App() }
-
-	appSection := func(owned []plan.Managed, _ int) string {
-		return section(owned[0].App(), lo.FlatMap(owned, linesFor))
+	appSection := func(owned []T, _ int) string {
+		return section(appOf(owned[0]), lo.FlatMap(owned, linesFor))
 	}
 
-	return lo.Map(lo.PartitionBy(actions, owningApp), appSection)
+	return lo.Map(lo.PartitionBy(values, appOf), appSection)
 }
 
 // unmanagedSection renders the entries no rule claims, in a section of their
@@ -194,16 +177,16 @@ func skipLines(entry plan.Entry, reason string, detail string) []string {
 }
 
 // applySummary renders the count and action outcomes of an apply run.
-func applySummary(actions plan.Plan, failed map[plan.Relocating]error) string {
-	relocatingActions := lo.CountBy(actions, relocating)
+func applySummary(actions plan.Plan, outcomes []plan.Outcome) string {
+	failed := len(plan.Failures(outcomes))
 
 	summary := fmt.Sprintf("%d relocated, %d skipped%s",
-		relocatingActions-len(failed),
-		len(actions)-relocatingActions,
+		len(outcomes)-failed,
+		len(actions)-lo.CountBy(actions, relocating),
 		skipBreakdown(actions))
 
-	if len(failed) > 0 {
-		summary += fmt.Sprintf(", %d failed", len(failed))
+	if failed > 0 {
+		summary += fmt.Sprintf(", %d failed", failed)
 	}
 
 	return summary + ".\n"
