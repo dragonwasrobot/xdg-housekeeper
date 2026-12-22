@@ -274,7 +274,7 @@ one and a fact every variant carries can live on the interface rather than in a
 type switch. A variant the package **accepts** exports its fields instead: a
 caller has to construct it, and Go cannot stop a zero-value composite literal,
 so a constructor there is ceremony rather than a constraint. Name them as the
-domain language already does — `EntryPath` is `Entry.Path`, `Target` is
+domain language already does — `Entry` returns the `Entry` itself, `Target` is
 `Candidate.Target` — never a fresh `From`/`To` pair for a path named elsewhere:
 
 ```go
@@ -284,8 +284,8 @@ domain language already does — `EntryPath` is `Entry.Path`, `Target` is
 type Action interface {
     isAction()
 
-    // EntryPath returns the path in home of the entry this action covers.
-    EntryPath() string
+    // Entry returns the entry in home this action covers.
+    Entry() Entry
 }
 
 // Managed is an action whose entry an app owns, which is every action but
@@ -312,16 +312,16 @@ type Relocation interface {
 
 // Move relocates the entry to its target, leaving nothing behind.
 type Move struct {
-    app       string
-    entryPath string
-    target    xdg.Target
+    app    string
+    entry  Entry
+    target xdg.Target
 }
 
 // App implements Managed.
 func (m Move) App() string { return m.app }
 
-// EntryPath implements Action.
-func (m Move) EntryPath() string { return m.entryPath }
+// Entry implements Action.
+func (m Move) Entry() Entry { return m.entry }
 
 // Target implements Relocation.
 func (m Move) Target() xdg.Target { return m.target }
@@ -330,11 +330,11 @@ func (m Move) Target() xdg.Target { return m.target }
 // nor a Relocation: nothing here knows which app the entry belongs to, and the
 // entry stays where it is.
 type Unmanaged struct {
-    entryPath string
+    entry Entry
 }
 
-// EntryPath implements Action.
-func (u Unmanaged) EntryPath() string { return u.entryPath }
+// Entry implements Action.
+func (u Unmanaged) Entry() Entry { return u.entry }
 
 func (Move) isAction()      {}
 func (Unmanaged) isAction() {}
@@ -347,7 +347,7 @@ That is the optional-field lie §Modelling data forbids.
 
 A value **every** variant carries goes on the base interface, where a forgotten
 variant is a compile error rather than a lint finding — here that is
-`EntryPath` alone. A value a **subset** carries goes on a capability interface
+`Entry` alone. A value a **subset** carries goes on a capability interface
 embedding `Action`, and the consumer takes that instead:
 `actionLines(action Managed)` never has to ask whether an app exists, and
 `gochecksumtype` checks its switch against the facet's own variants. A value

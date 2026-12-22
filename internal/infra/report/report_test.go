@@ -447,7 +447,7 @@ func relocationOf(actions plan.Plan, entryPath string) plan.Relocation {
 	GinkgoHelper()
 
 	action, found := lo.Find(actions, func(action plan.Action) bool {
-		return action.EntryPath() == entryPath
+		return action.Entry().Path == entryPath
 	})
 	Expect(found).To(BeTrue())
 

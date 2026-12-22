@@ -250,10 +250,10 @@ func applyActions(actions plan.Plan) map[plan.Relocation]error {
 func applyAction(action plan.Relocation) error {
 	switch action := action.(type) {
 	case plan.Move:
-		return fsys.Move(action.EntryPath(), action.Target())
+		return fsys.Move(action.Entry().Path, action.Target())
 
 	case plan.Symlink:
-		return fsys.Symlink(action.EntryPath(), action.Target())
+		return fsys.Symlink(action.Entry().Path, action.Target())
 	}
 
 	panic(fmt.Sprintf("undefined relocation %T", action))
