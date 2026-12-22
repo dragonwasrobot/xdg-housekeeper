@@ -4,7 +4,6 @@ package report
 
 import (
 	"fmt"
-	"path/filepath"
 	"strings"
 
 	"github.com/samber/lo"
@@ -134,7 +133,7 @@ func unmanagedSection(actions []plan.Unmanaged) []string {
 	}
 
 	line := func(action plan.Unmanaged, _ int) string {
-		return filepath.Base(action.EntryPath())
+		return action.Entry().Name()
 	}
 
 	return []string{section("unmanaged", lo.Map(actions, line))}
@@ -165,15 +164,15 @@ func actionLines(action plan.Managed) []string {
 		return lines
 
 	case plan.Occupied:
-		return skipLines(action.EntryPath(), "occupied",
+		return skipLines(action.Entry(), "occupied",
 			fmt.Sprintf("%s already exists", action.OccupiedTarget()))
 
 	case plan.Unsupported:
-		return skipLines(action.EntryPath(), "unsupported",
+		return skipLines(action.Entry(), "unsupported",
 			action.Obstacle())
 
 	case plan.Blocked:
-		return skipLines(action.EntryPath(), "blocked",
+		return skipLines(action.Entry(), "blocked",
 			fmt.Sprintf("%s exists and is not a directory", action.Blocker()))
 	}
 
@@ -183,13 +182,13 @@ func actionLines(action plan.Managed) []string {
 // relocationLine renders a relocating action's verb and details.
 func relocationLine(action plan.Relocation, verb string) string {
 	return fmt.Sprintf("%-8s%s -> %s",
-		verb, filepath.Base(action.EntryPath()), action.Target())
+		verb, action.Entry().Name(), action.Target())
 }
 
 // skipLines renders a skipped entry's reason along with any details.
-func skipLines(entryPath string, reason string, detail string) []string {
+func skipLines(entry plan.Entry, reason string, detail string) []string {
 	return []string{
-		fmt.Sprintf("%-8s%s: %s", "skip", filepath.Base(entryPath), reason),
+		fmt.Sprintf("%-8s%s: %s", "skip", entry.Name(), reason),
 		fmt.Sprintf("%-8s%s", "", detail),
 	}
 }
