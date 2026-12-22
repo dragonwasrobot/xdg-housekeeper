@@ -176,14 +176,14 @@ func runApply(
 		return false, writeOut(stdout, report.Declined(actions))
 	}
 
-	failed := applyActions(actions)
+	outcomes := applyActions(actions)
 
-	if err := writeOut(stdout, report.Outcomes(actions, failed)); err != nil {
+	if err := writeOut(stdout, report.Outcomes(actions, outcomes)); err != nil {
 		return true, err
 	}
 
-	if len(failed) > 0 {
-		return true, actionsFailedError{count: len(failed)}
+	if failures := plan.Failures(outcomes); len(failures) > 0 {
+		return true, actionsFailedError{count: len(failures)}
 	}
 
 	return true, nil
@@ -225,25 +225,25 @@ func planFor(home string) (plan.Plan, xdg.BaseDirs, error) {
 }
 
 // applyActions carries out every relocation the plan holds, leaving the
-// entries it skips where they are, and reports what went wrong for each
-// relocation that failed.
+// entries it skips where they are, and reports the outcome of each relocation.
 //
 // A failed action doesn't stop the process half as relocations are independent.
-func applyActions(actions plan.Plan) map[plan.Relocating]error {
+func applyActions(actions plan.Plan) []plan.Outcome {
 	asRelocating := func(action plan.Action, _ int) (plan.Relocating, bool) {
 		relocating, relocates := action.(plan.Relocating)
 		return relocating, relocates
 	}
 
-	failed := map[plan.Relocating]error{}
+	return lo.Map(lo.FilterMap(actions, asRelocating), outcomeOf)
+}
 
-	for _, action := range lo.FilterMap(actions, asRelocating) {
-		if err := applyAction(action); err != nil {
-			failed[action] = err
-		}
+// outcomeOf carries out one relocating action and reports what came of it.
+func outcomeOf(action plan.Relocating, _ int) plan.Outcome {
+	if err := applyAction(action); err != nil {
+		return plan.Failed{Action: action, Err: err}
 	}
 
-	return failed
+	return plan.Relocated{Action: action}
 }
 
 // applyAction carries out one relocating action.

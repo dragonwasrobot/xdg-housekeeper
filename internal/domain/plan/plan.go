@@ -410,3 +410,39 @@ func byAppThenEntry(a Managed, b Managed) int {
 func byEntry(a Action, b Action) int {
 	return strings.Compare(a.Entry().Path, b.Entry().Path)
 }
+
+// Outcome is what came of carrying out one relocation of a plan: the entry
+// was relocated, or the relocation failed.
+//
+//sumtype:decl
+type Outcome interface {
+	isOutcome()
+}
+
+// Relocated reports that the relocating action was carried out.
+type Relocated struct {
+	Action Relocating
+}
+
+// isOutcome implements Outcome.
+func (Relocated) isOutcome() {}
+
+// Failed reports that the relocating action could not be carried out, and why.
+type Failed struct {
+	Action Relocating
+	Err    error
+}
+
+// isOutcome implements Outcome.
+func (Failed) isOutcome() {}
+
+// Failures returns the outcomes of the relocations that failed.
+func Failures(outcomes []Outcome) []Failed {
+	asFailed := func(outcome Outcome, _ int) (Failed, bool) {
+		failed, isFailed := outcome.(Failed)
+
+		return failed, isFailed
+	}
+
+	return lo.FilterMap(outcomes, asFailed)
+}
