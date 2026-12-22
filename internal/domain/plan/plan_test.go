@@ -113,8 +113,12 @@ var _ = Describe("Build", func() {
 				},
 			}
 
+			states := map[xdg.Target]TargetState{
+				"/home/dwr/.config/git/config": TargetFree{},
+			}
+
 			// When building the plan
-			actions := Build(survey, map[xdg.Target]TargetState{})
+			actions := Build(survey, states)
 
 			// Then the entry is moved to its target
 			Expect(actions).To(BeComparableTo(Plan{
@@ -142,8 +146,12 @@ var _ = Describe("Build", func() {
 				},
 			}
 
+			states := map[xdg.Target]TargetState{
+				"/home/dwr/.local/state/less/history": TargetFree{},
+			}
+
 			// When building the plan
-			actions := Build(survey, map[xdg.Target]TargetState{})
+			actions := Build(survey, states)
 
 			// Then the entry is linked back from the path it left
 			Expect(actions).To(BeComparableTo(Plan{
@@ -293,6 +301,7 @@ var _ = Describe("Build", func() {
 			}
 			states := map[xdg.Target]TargetState{
 				"/home/dwr/.config/wget/wgetrc": TargetOccupied{},
+				"/home/dwr/.config/git/config":  TargetFree{},
 				"/home/dwr/.local/state/less/history": TargetBlocked{
 					Blocker: "/home/dwr/.local/state/less",
 				},
@@ -355,8 +364,13 @@ var _ = Describe("Build", func() {
 				},
 			}
 
+			states := map[xdg.Target]TargetState{
+				"/home/dwr/.config/git/config":     TargetFree{},
+				"/home/dwr/.config/git/attributes": TargetFree{},
+			}
+
 			// When building the plan
-			actions := Build(survey, map[xdg.Target]TargetState{})
+			actions := Build(survey, states)
 
 			// Then the entry whose name sorts first leads
 			Expect(actions).To(BeComparableTo(Plan{
@@ -393,8 +407,12 @@ var _ = Describe("Build", func() {
 				},
 			}
 
+			states := map[xdg.Target]TargetState{
+				"/home/dwr/.config/git/config": TargetFree{},
+			}
+
 			// When building the plan
-			actions := Build(survey, map[xdg.Target]TargetState{})
+			actions := Build(survey, states)
 
 			// Then they trail the app, reading in name order themselves
 			Expect(actions).To(BeComparableTo(Plan{
@@ -406,6 +424,29 @@ var _ = Describe("Build", func() {
 				Unmanaged{entry: Entry{Path: "/home/dwr/.aaarc"}},
 				Unmanaged{entry: Entry{Path: "/home/dwr/.zzzrc"}},
 			}, actionFields()))
+		})
+	})
+
+	Context("when an entry's target was never probed", func() {
+		It("should abort rather than relocate the entry", func() {
+			// Given an entry a rule claims, and no state for its target
+			entries := []Entry{{Path: "/home/dwr/.gitconfig"}}
+			survey := Survey{
+				entries: entries,
+				candidates: []Candidate{
+					{
+						Rule:   gitRule(),
+						Entry:  entries[0],
+						Target: "/home/dwr/.config/git/config",
+					},
+				},
+			}
+
+			// When building the plan
+			build := func() { Build(survey, map[xdg.Target]TargetState{}) }
+
+			// Then the tool panics rather than taking the target to be free
+			Expect(build).To(Panic())
 		})
 	})
 })
