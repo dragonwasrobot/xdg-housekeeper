@@ -119,9 +119,9 @@ var _ = Describe("Build", func() {
 			// Then the entry is moved to its target
 			Expect(actions).To(BeComparableTo(Plan{
 				Move{
-					app:       "git",
-					entryPath: "/home/dwr/.gitconfig",
-					target:    "/home/dwr/.config/git/config",
+					app:    "git",
+					entry:  Entry{Path: "/home/dwr/.gitconfig"},
+					target: "/home/dwr/.config/git/config",
 				},
 			}, actionFields()))
 		})
@@ -148,10 +148,10 @@ var _ = Describe("Build", func() {
 			// Then the entry is linked back from the path it left
 			Expect(actions).To(BeComparableTo(Plan{
 				Symlink{
-					app:       "less",
-					entryPath: "/home/dwr/.lesshst",
-					target:    "/home/dwr/.local/state/less/history",
-					note:      "set LESSHISTFILE to make less use the new path directly",
+					app:    "less",
+					entry:  Entry{Path: "/home/dwr/.lesshst"},
+					target: "/home/dwr/.local/state/less/history",
+					note:   "set LESSHISTFILE to make less use the new path directly",
 				},
 			}, actionFields()))
 		})
@@ -181,9 +181,9 @@ var _ = Describe("Build", func() {
 			// Then the entry stays where it is, and its target is named
 			Expect(actions).To(BeComparableTo(Plan{
 				Occupied{
-					app:       "wget",
-					entryPath: "/home/dwr/.wgetrc",
-					target:    "/home/dwr/.config/wget/wgetrc",
+					app:    "wget",
+					entry:  Entry{Path: "/home/dwr/.wgetrc"},
+					target: "/home/dwr/.config/wget/wgetrc",
 				},
 			}, actionFields()))
 		})
@@ -215,9 +215,9 @@ var _ = Describe("Build", func() {
 			// Then the entry stays where it is, naming the file in its way
 			Expect(actions).To(BeComparableTo(Plan{
 				Blocked{
-					app:       "wget",
-					entryPath: "/home/dwr/.wgetrc",
-					blocker:   "/home/dwr/.config/wget",
+					app:     "wget",
+					entry:   Entry{Path: "/home/dwr/.wgetrc"},
+					blocker: "/home/dwr/.config/wget",
 				},
 			}, actionFields()))
 		})
@@ -237,9 +237,9 @@ var _ = Describe("Build", func() {
 			// Then the entry stays where it is, stating the obstacle
 			Expect(actions).To(BeComparableTo(Plan{
 				Unsupported{
-					app:       "bash",
-					entryPath: "/home/dwr/.bashrc",
-					obstacle:  "read from a fixed path before any variable applies",
+					app:      "bash",
+					entry:    Entry{Path: "/home/dwr/.bashrc"},
+					obstacle: "read from a fixed path before any variable applies",
 				},
 			}, actionFields()))
 		})
@@ -255,7 +255,7 @@ var _ = Describe("Build", func() {
 
 			// Then the entry is listed, with no app and nothing to do
 			Expect(actions).To(BeComparableTo(Plan{
-				Unmanaged{entryPath: "/home/dwr/.foorc"},
+				Unmanaged{entry: Entry{Path: "/home/dwr/.foorc"}},
 			}, actionFields()))
 		})
 	})
@@ -304,26 +304,26 @@ var _ = Describe("Build", func() {
 			// Then the apps are listed alphabetically, with unmanaged ones at the end
 			Expect(actions).To(BeComparableTo(Plan{
 				Unsupported{
-					app:       "bash",
-					entryPath: "/home/dwr/.bashrc",
-					obstacle:  "read from a fixed path before any variable applies",
+					app:      "bash",
+					entry:    Entry{Path: "/home/dwr/.bashrc"},
+					obstacle: "read from a fixed path before any variable applies",
 				},
 				Move{
-					app:       "git",
-					entryPath: "/home/dwr/.gitconfig",
-					target:    "/home/dwr/.config/git/config",
+					app:    "git",
+					entry:  Entry{Path: "/home/dwr/.gitconfig"},
+					target: "/home/dwr/.config/git/config",
 				},
 				Blocked{
-					app:       "less",
-					entryPath: "/home/dwr/.lesshst",
-					blocker:   "/home/dwr/.local/state/less",
+					app:     "less",
+					entry:   Entry{Path: "/home/dwr/.lesshst"},
+					blocker: "/home/dwr/.local/state/less",
 				},
 				Occupied{
-					app:       "wget",
-					entryPath: "/home/dwr/.wgetrc",
-					target:    "/home/dwr/.config/wget/wgetrc",
+					app:    "wget",
+					entry:  Entry{Path: "/home/dwr/.wgetrc"},
+					target: "/home/dwr/.config/wget/wgetrc",
 				},
-				Unmanaged{entryPath: "/home/dwr/.foorc"},
+				Unmanaged{entry: Entry{Path: "/home/dwr/.foorc"}},
 			}, actionFields()))
 		})
 	})
@@ -361,14 +361,14 @@ var _ = Describe("Build", func() {
 			// Then the entry whose name sorts first leads
 			Expect(actions).To(BeComparableTo(Plan{
 				Move{
-					app:       "git",
-					entryPath: "/home/dwr/.gitattributes",
-					target:    "/home/dwr/.config/git/attributes",
+					app:    "git",
+					entry:  Entry{Path: "/home/dwr/.gitattributes"},
+					target: "/home/dwr/.config/git/attributes",
 				},
 				Move{
-					app:       "git",
-					entryPath: "/home/dwr/.gitconfig",
-					target:    "/home/dwr/.config/git/config",
+					app:    "git",
+					entry:  Entry{Path: "/home/dwr/.gitconfig"},
+					target: "/home/dwr/.config/git/config",
 				},
 			}, actionFields()))
 		})
@@ -399,12 +399,12 @@ var _ = Describe("Build", func() {
 			// Then they trail the app, reading in name order themselves
 			Expect(actions).To(BeComparableTo(Plan{
 				Move{
-					app:       "git",
-					entryPath: "/home/dwr/.gitconfig",
-					target:    "/home/dwr/.config/git/config",
+					app:    "git",
+					entry:  Entry{Path: "/home/dwr/.gitconfig"},
+					target: "/home/dwr/.config/git/config",
 				},
-				Unmanaged{entryPath: "/home/dwr/.aaarc"},
-				Unmanaged{entryPath: "/home/dwr/.zzzrc"},
+				Unmanaged{entry: Entry{Path: "/home/dwr/.aaarc"}},
+				Unmanaged{entry: Entry{Path: "/home/dwr/.zzzrc"}},
 			}, actionFields()))
 		})
 	})
