@@ -10,10 +10,7 @@ import (
 
 	. "github.com/onsi/ginkgo/v2/dsl/core"
 	. "github.com/onsi/gomega"
-	"github.com/samber/lo"
 
-	"github.com/dragonwasrobot/xdg-housekeeper/internal/domain/rules"
-	"github.com/dragonwasrobot/xdg-housekeeper/internal/domain/xdg"
 	"github.com/dragonwasrobot/xdg-housekeeper/internal/infra/catalog"
 	"github.com/dragonwasrobot/xdg-housekeeper/internal/infra/cli"
 )
@@ -385,29 +382,18 @@ var _ = Describe("run", func() {
 	})
 })
 
-var _ = Describe("shippedApps", func() {
-	It("should specify only targets inside the base directories", func() {
-		// Given base directories resolved from a home directory
-		baseDirs, err := xdg.Resolve(xdg.Environment{Home: "/home/dwr"})
-		Expect(err).NotTo(HaveOccurred())
-
+var _ = Describe("the app files the tool ships", func() {
+	It("should load into a rule table", func() {
 		// When loading the rule table from the app files the tool ships with
-		loaded, err := catalog.Load(shippedApps())
+		_, err := catalog.Load(shippedApps())
+
+		// Then every app file is accepted
 		Expect(err).NotTo(HaveOccurred())
-
-		// Then there are rules, each with a target inside its base directory
-		Expect(loaded.Rules()).NotTo(BeEmpty())
-
-		escapesBase := func(rule rules.Rule, _ int) bool {
-			_, err := baseDirs.Target(rule.RelPath, rule.Location)
-			return err != nil
-		}
-		Expect(lo.Filter(loaded.Rules(), escapesBase)).To(BeEmpty())
 	})
 })
 
 // closingWriter accepts the specified number of writes and refuses every one
-// after them, simulating a stream closed partway through a run does.
+// after them, simulating a stream closed partway through a run.
 type closingWriter struct {
 	writes int
 }

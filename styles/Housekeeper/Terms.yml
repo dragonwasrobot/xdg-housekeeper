@@ -10,8 +10,9 @@ swap:
   destination: target
   dot file: entry
   dotfile: entry
-  escaping target: invalid target
+  escaping target: invalid relative path
   folder: directory
+  invalid target: invalid relative path
   item: entry
   skip kind: skip reason
   skip type: skip reason

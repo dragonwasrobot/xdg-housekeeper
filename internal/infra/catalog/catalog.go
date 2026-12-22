@@ -172,6 +172,11 @@ func ruleFrom(app string, raw ruleJSON) (rules.Rule, error) {
 		return rules.Rule{}, err
 	}
 
+	relPath, err := xdg.ParseRelPath(raw.RelPath)
+	if err != nil {
+		return rules.Rule{}, err
+	}
+
 	relocation, err := relocationFrom(raw.Relocation)
 	if err != nil {
 		return rules.Rule{}, err
@@ -181,7 +186,7 @@ func ruleFrom(app string, raw ruleJSON) (rules.Rule, error) {
 		App:        app,
 		EntryName:  raw.EntryName,
 		Location:   location,
-		RelPath:    raw.RelPath,
+		RelPath:    relPath,
 		Relocation: relocation,
 	}, nil
 }

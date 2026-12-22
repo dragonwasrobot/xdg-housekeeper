@@ -101,10 +101,9 @@ var _ = Describe("Target", func() {
     table.DescribeTable("should join a path onto its location's base directory",
         func(location Location, relPath string, want Target) {
             // When resolving a path relative to that location's base
-            target, err := baseDirs.Target(relPath, location)
+            target := baseDirs.Target(RelPath{path: relPath}, location)
 
             // Then the target exists inside the base directory
-            Expect(err).NotTo(HaveOccurred())
             Expect(target).To(BeComparableTo(want))
         },
         table.Entry("for the config location",
@@ -129,7 +128,7 @@ that value — `for the config location`. Where they differ by *why* the same
 behavior holds, the condition goes in a `Context` and each row starts `because`:
 
 ```
-Target when the path does not point inside its base directory
+ParseRelPath when the path does not point inside a base directory
   should refuse to name a target at all because it is absolute
 ```
 
@@ -157,7 +156,7 @@ spec layer.
 
 - ✅ `Context("when the path does not point inside its base directory")` /
   `It("should refuse to name a target at all")` — behavior, in domain terms
-- ❌ `It("should return ErrInvalidTarget when the path has ..")` — leaks the
+- ❌ `It("should return ErrInvalidRelPath when the path has ..")` — leaks the
   sentinel's name and the parsing mechanics
 
 The spec tree is also the coverage report:
@@ -251,7 +250,7 @@ silently stops covering the rest. `cmp` options pass straight through, so
 `cmpopts.IgnoreFields` excludes a volatile one such as a timestamp; both beat
 asserting field by field, which silently stops covering fields added later.
 
-For the error arm, `MatchError(ErrInvalidTarget)` — it tries `errors.Is` first,
+For the error arm, `MatchError(ErrInvalidRelPath)` — it tries `errors.Is` first,
 so the sentinel-identity rule from `CLAUDE.md` §Error handling carries over
 intact. Never assert on `err.Error()` text, which an upstream wrapping layer
 changes without any behavior changing. Where a value is only meaningful if the
