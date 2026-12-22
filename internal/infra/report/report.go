@@ -30,7 +30,7 @@ func Applying(actions plan.Plan, home string, baseDirs xdg.BaseDirs) string {
 
 // Outcomes renders what an apply run closes with once the user has read its
 // listings and confirmed its plan: only failing apps and the closing count.
-func Outcomes(actions plan.Plan, failed map[plan.Relocation]error) string {
+func Outcomes(actions plan.Plan, failed map[plan.Relocating]error) string {
 	sections := failureSections(actions, failed)
 	sections = append(sections, applySummary(actions, failed))
 
@@ -83,7 +83,7 @@ func actionSections(actions []plan.Managed) []string {
 // failures of its actions.
 func failureSections(
 	actions plan.Plan,
-	failed map[plan.Relocation]error) []string {
+	failed map[plan.Relocating]error) []string {
 	didFail := func(action plan.Action, _ int) bool {
 		return failureOf(action, failed) != nil
 	}
@@ -101,13 +101,13 @@ func failureSections(
 }
 
 // failureOf returns the error causing the action to fail, or nil if none.
-func failureOf(action plan.Action, failed map[plan.Relocation]error) error {
-	relocation, relocates := action.(plan.Relocation)
+func failureOf(action plan.Action, failed map[plan.Relocating]error) error {
+	relocatingAction, relocates := action.(plan.Relocating)
 	if !relocates {
 		return nil
 	}
 
-	return failed[relocation]
+	return failed[relocatingAction]
 }
 
 // appSections renders one section per app owning an action, headed by the app's
@@ -180,7 +180,7 @@ func actionLines(action plan.Managed) []string {
 }
 
 // relocationLine renders a relocating action's verb and details.
-func relocationLine(action plan.Relocation, verb string) string {
+func relocationLine(action plan.Relocating, verb string) string {
 	return fmt.Sprintf("%-8s%s -> %s",
 		verb, action.Entry().Name(), action.Target())
 }
@@ -194,7 +194,7 @@ func skipLines(entry plan.Entry, reason string, detail string) []string {
 }
 
 // applySummary renders the count and action outcomes of an apply run.
-func applySummary(actions plan.Plan, failed map[plan.Relocation]error) string {
+func applySummary(actions plan.Plan, failed map[plan.Relocating]error) string {
 	relocatingActions := lo.CountBy(actions, relocating)
 
 	summary := fmt.Sprintf("%d relocated, %d skipped%s",
@@ -260,7 +260,7 @@ func isBlocked(action plan.Action) bool {
 }
 
 func relocating(action plan.Action) bool {
-	_, relocates := action.(plan.Relocation)
+	_, relocates := action.(plan.Relocating)
 
 	return relocates
 }

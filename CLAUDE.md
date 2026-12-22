@@ -299,12 +299,12 @@ type Managed interface {
     App() string
 }
 
-// Relocation is an action that moves its entry to a target, rather than
-// leaving it where it is.
+// Relocating is an action that moves its entry to a target, rather than
+// leaving it where it is. Every relocating action is Managed.
 //
 //sumtype:decl
-type Relocation interface {
-    Action
+type Relocating interface {
+    Managed
 
     // Target returns the path the entry relocates to.
     Target() xdg.Target
@@ -323,11 +323,11 @@ func (m Move) App() string { return m.app }
 // Entry implements Action.
 func (m Move) Entry() Entry { return m.entry }
 
-// Target implements Relocation.
+// Target implements Relocating.
 func (m Move) Target() xdg.Target { return m.target }
 
 // Unmanaged skips the entry, because no rule claims it. It is neither Managed
-// nor a Relocation: nothing here knows which app the entry belongs to, and the
+// nor Relocating: nothing here knows which app the entry belongs to, and the
 // entry stays where it is.
 type Unmanaged struct {
     entry Entry
@@ -348,7 +348,8 @@ That is the optional-field lie §Modelling data forbids.
 A value **every** variant carries goes on the base interface, where a forgotten
 variant is a compile error rather than a lint finding — here that is
 `Entry` alone. A value a **subset** carries goes on a capability interface
-embedding `Action`, and the consumer takes that instead:
+embedding `Action`, or a facet of it when the subset nests inside one, as
+`Relocating` embeds `Managed`; the consumer takes that instead:
 `actionLines(action Managed)` never has to ask whether an app exists, and
 `gochecksumtype` checks its switch against the facet's own variants. A value
 **one** variant carries stays a plain accessor on it, as `Blocked.Blocker` is.
