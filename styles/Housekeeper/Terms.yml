@@ -6,10 +6,12 @@ ignorecase: true
 scope: ~text.frontmatter
 swap:
   base dir: base directory
+  claimed unsupported entry: duplicate declaration
   dest: target
   destination: target
   dot file: entry
   dotfile: entry
+  duplicate claim: duplicate declaration
   escaping target: invalid target
   folder: directory
   item: entry

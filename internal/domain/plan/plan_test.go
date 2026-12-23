@@ -4,7 +4,6 @@ import (
 	"github.com/dragonwasrobot/xdg-housekeeper/internal/domain/rules"
 	"github.com/dragonwasrobot/xdg-housekeeper/internal/domain/xdg"
 	"github.com/google/go-cmp/cmp"
-	"github.com/google/go-cmp/cmp/cmpopts"
 	. "github.com/onsi/ginkgo/v2/dsl/core"
 	. "github.com/onsi/gomega"
 )
@@ -32,33 +31,47 @@ var _ = Describe("Claim", func() {
 
 			// Then the rule that claims it reports the entry and its target
 			Expect(survey).To(BeComparableTo(Survey{
-				entries: entries,
-				candidates: []Candidate{
+				candidates: []candidate{
 					{
-						Rule:   gitRule(),
-						Entry:  Entry{Path: "/home/dwr/.gitconfig"},
-						Target: "/home/dwr/.config/git/config",
+						app:        "git",
+						entry:      Entry{Path: "/home/dwr/.gitconfig"},
+						relocation: gitRule().Relocation,
+						target:     "/home/dwr/.config/git/config",
 					},
 				},
-				unsupported: []rules.UnsupportedEntry{bashrcEntry()},
-			}, surveyFields()))
+			}, cmp.AllowUnexported(Survey{}, candidate{})))
 		})
 	})
 
-	Context("when no rule claims an entry in home", func() {
-		It("should produce no candidate", func() {
-			// Given an entry in home that no rule claims
+	Context("when an unsupported app owns an entry in home", func() {
+		It("should pair the entry with its obstacle, and no candidate", func() {
+			// Given an entry in home that an unsupported app owns
 			entries := []Entry{{Path: "/home/dwr/.bashrc"}}
 
 			// When claiming the entries
 			survey := Claim(entries, ruleTable(), baseDirs)
 
-			// Then there is nothing to relocate
+			// Then nothing relocates, and the obstacle keeps the entry in place
 			Expect(survey).To(BeComparableTo(Survey{
-				entries:     entries,
-				candidates:  []Candidate{},
-				unsupported: []rules.UnsupportedEntry{bashrcEntry()},
-			}, surveyFields()))
+				candidates: []candidate{},
+				settled:    []Action{bashrcUnsupported()},
+			}, cmp.AllowUnexported(Survey{}), actionFields()))
+		})
+	})
+
+	Context("when no rule claims an entry in home", func() {
+		It("should settle it as one nothing manages", func() {
+			// Given an entry in home that no rule claims
+			entries := []Entry{{Path: "/home/dwr/.foorc"}}
+
+			// When claiming the entries
+			survey := Claim(entries, ruleTable(), baseDirs)
+
+			// Then the entry is listed, with no app and nothing to do
+			Expect(survey).To(BeComparableTo(Survey{
+				candidates: []candidate{},
+				settled:    []Action{Unmanaged{entry: Entry{Path: "/home/dwr/.foorc"}}},
+			}, cmp.AllowUnexported(Survey{}), actionFields()))
 		})
 	})
 })
@@ -71,17 +84,18 @@ var _ = Describe("Targets", func() {
 			{Path: "/home/dwr/.lesshst"},
 		}
 		survey := Survey{
-			entries: entries,
-			candidates: []Candidate{
+			candidates: []candidate{
 				{
-					Rule:   gitRule(),
-					Entry:  entries[0],
-					Target: "/home/dwr/.config/git/config",
+					app:        "git",
+					entry:      entries[0],
+					relocation: gitRule().Relocation,
+					target:     "/home/dwr/.config/git/config",
 				},
 				{
-					Rule:   lessRule(),
-					Entry:  entries[1],
-					Target: "/home/dwr/.local/state/less/history",
+					app:        "less",
+					entry:      entries[1],
+					relocation: lessRule().Relocation,
+					target:     "/home/dwr/.local/state/less/history",
 				},
 			},
 		}
@@ -103,12 +117,12 @@ var _ = Describe("Build", func() {
 			// Given an entry a move rule claims, and nothing at its target
 			entries := []Entry{{Path: "/home/dwr/.gitconfig"}}
 			survey := Survey{
-				entries: entries,
-				candidates: []Candidate{
+				candidates: []candidate{
 					{
-						Rule:   gitRule(),
-						Entry:  entries[0],
-						Target: "/home/dwr/.config/git/config",
+						app:        "git",
+						entry:      entries[0],
+						relocation: gitRule().Relocation,
+						target:     "/home/dwr/.config/git/config",
 					},
 				},
 			}
@@ -136,12 +150,12 @@ var _ = Describe("Build", func() {
 			// Given an entry a symlink rule claims, and nothing at its target
 			entries := []Entry{{Path: "/home/dwr/.lesshst"}}
 			survey := Survey{
-				entries: entries,
-				candidates: []Candidate{
+				candidates: []candidate{
 					{
-						Rule:   lessRule(),
-						Entry:  entries[0],
-						Target: "/home/dwr/.local/state/less/history",
+						app:        "less",
+						entry:      entries[0],
+						relocation: lessRule().Relocation,
+						target:     "/home/dwr/.local/state/less/history",
 					},
 				},
 			}
@@ -170,12 +184,12 @@ var _ = Describe("Build", func() {
 			// Given an entry a rule claims, whose target already exists
 			entries := []Entry{{Path: "/home/dwr/.wgetrc"}}
 			survey := Survey{
-				entries: entries,
-				candidates: []Candidate{
+				candidates: []candidate{
 					{
-						Rule:   wgetRule(),
-						Entry:  entries[0],
-						Target: "/home/dwr/.config/wget/wgetrc",
+						app:        "wget",
+						entry:      entries[0],
+						relocation: wgetRule().Relocation,
+						target:     "/home/dwr/.config/wget/wgetrc",
 					},
 				},
 			}
@@ -202,12 +216,12 @@ var _ = Describe("Build", func() {
 			// Given an entry a rule claims, whose target path is blocked by a file
 			entries := []Entry{{Path: "/home/dwr/.wgetrc"}}
 			survey := Survey{
-				entries: entries,
-				candidates: []Candidate{
+				candidates: []candidate{
 					{
-						Rule:   wgetRule(),
-						Entry:  entries[0],
-						Target: "/home/dwr/.config/wget/wgetrc",
+						app:        "wget",
+						entry:      entries[0],
+						relocation: wgetRule().Relocation,
+						target:     "/home/dwr/.config/wget/wgetrc",
 					},
 				},
 			}
@@ -231,39 +245,17 @@ var _ = Describe("Build", func() {
 		})
 	})
 
-	Context("when an entry belongs to an app that cannot be relocated", func() {
-		It("should skip the entry and say what stands in the way", func() {
-			// Given an entry of an app that cannot be relocated at all
-			survey := Survey{
-				entries:     []Entry{{Path: "/home/dwr/.bashrc"}},
-				unsupported: []rules.UnsupportedEntry{bashrcEntry()},
-			}
+	Context("when the survey already settled an entry", func() {
+		It("should carry the settled action into the plan", func() {
+			// Given a survey that settled the entry an unsupported app owns
+			survey := Survey{settled: []Action{bashrcUnsupported()}}
 
 			// When building the plan
 			actions := Build(survey, map[xdg.Target]TargetState{})
 
 			// Then the entry stays where it is, stating the obstacle
 			Expect(actions).To(BeComparableTo(Plan{
-				Unsupported{
-					app:      "bash",
-					entry:    Entry{Path: "/home/dwr/.bashrc"},
-					obstacle: "read from a fixed path before any variable applies",
-				},
-			}, actionFields()))
-		})
-	})
-
-	Context("when no rule claims an entry", func() {
-		It("should list the entry as one nothing manages", func() {
-			// Given an entry in home that no rule claims
-			entries := []Entry{{Path: "/home/dwr/.foorc"}}
-
-			// When building the plan
-			actions := Build(Survey{entries: entries}, map[xdg.Target]TargetState{})
-
-			// Then the entry is listed, with no app and nothing to do
-			Expect(actions).To(BeComparableTo(Plan{
-				Unmanaged{entry: Entry{Path: "/home/dwr/.foorc"}},
+				bashrcUnsupported(),
 			}, actionFields()))
 		})
 	})
@@ -279,25 +271,30 @@ var _ = Describe("Build", func() {
 				{Path: "/home/dwr/.lesshst"},
 			}
 			survey := Survey{
-				entries: entries,
-				candidates: []Candidate{
+				candidates: []candidate{
 					{
-						Rule:   wgetRule(),
-						Entry:  entries[0],
-						Target: "/home/dwr/.config/wget/wgetrc",
+						app:        "wget",
+						entry:      entries[0],
+						relocation: wgetRule().Relocation,
+						target:     "/home/dwr/.config/wget/wgetrc",
 					},
 					{
-						Rule:   gitRule(),
-						Entry:  entries[2],
-						Target: "/home/dwr/.config/git/config",
+						app:        "git",
+						entry:      entries[2],
+						relocation: gitRule().Relocation,
+						target:     "/home/dwr/.config/git/config",
 					},
 					{
-						Rule:   lessRule(),
-						Entry:  entries[4],
-						Target: "/home/dwr/.local/state/less/history",
+						app:        "less",
+						entry:      entries[4],
+						relocation: lessRule().Relocation,
+						target:     "/home/dwr/.local/state/less/history",
 					},
 				},
-				unsupported: []rules.UnsupportedEntry{bashrcEntry()},
+				settled: []Action{
+					Unmanaged{entry: Entry{Path: "/home/dwr/.foorc"}},
+					bashrcUnsupported(),
+				},
 			}
 			states := map[xdg.Target]TargetState{
 				"/home/dwr/.config/wget/wgetrc": TargetOccupied{},
@@ -312,11 +309,7 @@ var _ = Describe("Build", func() {
 
 			// Then the apps are listed alphabetically, with unmanaged ones at the end
 			Expect(actions).To(BeComparableTo(Plan{
-				Unsupported{
-					app:      "bash",
-					entry:    Entry{Path: "/home/dwr/.bashrc"},
-					obstacle: "read from a fixed path before any variable applies",
-				},
+				bashrcUnsupported(),
 				Move{
 					app:    "git",
 					entry:  Entry{Path: "/home/dwr/.gitconfig"},
@@ -344,22 +337,19 @@ var _ = Describe("Build", func() {
 				{Path: "/home/dwr/.gitconfig"},
 				{Path: "/home/dwr/.gitattributes"},
 			}
-			gitAttributes := gitRule()
-			gitAttributes.EntryName = ".gitattributes"
-			gitAttributes.RelPath = relPath("git/attributes")
-
 			survey := Survey{
-				entries: entries,
-				candidates: []Candidate{
+				candidates: []candidate{
 					{
-						Rule:   gitRule(),
-						Entry:  entries[0],
-						Target: "/home/dwr/.config/git/config",
+						app:        "git",
+						entry:      entries[0],
+						relocation: gitRule().Relocation,
+						target:     "/home/dwr/.config/git/config",
 					},
 					{
-						Rule:   gitAttributes,
-						Entry:  entries[1],
-						Target: "/home/dwr/.config/git/attributes",
+						app:        "git",
+						entry:      entries[1],
+						relocation: gitRule().Relocation,
+						target:     "/home/dwr/.config/git/attributes",
 					},
 				},
 			}
@@ -391,19 +381,18 @@ var _ = Describe("Build", func() {
 	Context("when several entries in home are unmanaged", func() {
 		It("should order them by name, after every app", func() {
 			// Given an owned entry and unmanaged entries in no particular order
-			entries := []Entry{
-				{Path: "/home/dwr/.zzzrc"},
-				{Path: "/home/dwr/.gitconfig"},
-				{Path: "/home/dwr/.aaarc"},
-			}
 			survey := Survey{
-				entries: entries,
-				candidates: []Candidate{
+				candidates: []candidate{
 					{
-						Rule:   gitRule(),
-						Entry:  entries[1],
-						Target: "/home/dwr/.config/git/config",
+						app:        "git",
+						entry:      Entry{Path: "/home/dwr/.gitconfig"},
+						relocation: gitRule().Relocation,
+						target:     "/home/dwr/.config/git/config",
 					},
+				},
+				settled: []Action{
+					Unmanaged{entry: Entry{Path: "/home/dwr/.zzzrc"}},
+					Unmanaged{entry: Entry{Path: "/home/dwr/.aaarc"}},
 				},
 			}
 
@@ -432,12 +421,12 @@ var _ = Describe("Build", func() {
 			// Given an entry a rule claims, and no state for its target
 			entries := []Entry{{Path: "/home/dwr/.gitconfig"}}
 			survey := Survey{
-				entries: entries,
-				candidates: []Candidate{
+				candidates: []candidate{
 					{
-						Rule:   gitRule(),
-						Entry:  entries[0],
-						Target: "/home/dwr/.config/git/config",
+						app:        "git",
+						entry:      entries[0],
+						relocation: gitRule().Relocation,
+						target:     "/home/dwr/.config/git/config",
 					},
 				},
 			}
@@ -458,29 +447,24 @@ func actionFields() cmp.Option {
 	)
 }
 
-// surveyFields lets two surveys be compared, down to the relative paths of the
-// rules their candidates hold.
-func surveyFields() cmp.Option {
-	return cmp.Options{
-		cmp.AllowUnexported(Survey{}),
-		cmpopts.EquateComparable(xdg.RelPath{}),
-	}
-}
-
 // ruleTable contains a git rule and an unsupported .bashrc entry.
 func ruleTable() rules.Table {
 	GinkgoHelper()
 
-	table, err := rules.BuildTable(
-		[]rules.Rule{gitRule()},
-		[]rules.UnsupportedEntry{bashrcEntry()},
-	)
+	table, err := rules.BuildTable([]rules.Declaration{
+		gitRule(),
+		rules.UnsupportedEntry{
+			App:       "bash",
+			EntryName: ".bashrc",
+			Obstacle:  "read from a fixed path before any variable applies",
+		},
+	})
 	Expect(err).NotTo(HaveOccurred())
 
 	return table
 }
 
-// gitRule returns the rule claiming .gitconfig, which relocates by moving.
+// gitRule returns the rule for .gitconfig, which relocates by moving.
 func gitRule() rules.Rule {
 	return rules.Rule{
 		App:        "git",
@@ -491,7 +475,7 @@ func gitRule() rules.Rule {
 	}
 }
 
-// lessRule returns the rule claiming .lesshst, which relocates by symlink.
+// lessRule returns the rule for .lesshst, which relocates by symlink.
 func lessRule() rules.Rule {
 	return rules.Rule{
 		App:       "less",
@@ -504,7 +488,7 @@ func lessRule() rules.Rule {
 	}
 }
 
-// wgetRule returns the rule claiming .wgetrc, which relocates by symlink.
+// wgetRule returns the rule for .wgetrc, which relocates by symlink.
 func wgetRule() rules.Rule {
 	return rules.Rule{
 		App:       "wget",
@@ -527,11 +511,12 @@ func relPath(raw string) xdg.RelPath {
 	return path
 }
 
-// bashrcEntry returns the unsupported entry naming .bashrc.
-func bashrcEntry() rules.UnsupportedEntry {
-	return rules.UnsupportedEntry{
-		App:       "bash",
-		EntryName: ".bashrc",
-		Obstacle:  "read from a fixed path before any variable applies",
+// bashrcUnsupported returns the action skipping .bashrc, which ruleTable
+// keeps in place.
+func bashrcUnsupported() Unsupported {
+	return Unsupported{
+		app:      "bash",
+		entry:    Entry{Path: "/home/dwr/.bashrc"},
+		obstacle: "read from a fixed path before any variable applies",
 	}
 }

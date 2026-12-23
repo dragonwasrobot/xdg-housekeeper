@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 )
 
 // ErrInvalidHome reports that the home directory is unset or relative, leaving
@@ -121,6 +122,12 @@ func ParseRelPath(raw string) (RelPath, error) {
 	}
 
 	return RelPath{path: cleanPath}, nil
+}
+
+// Contains reports whether other lies inside r, below it rather than equal to
+// it.
+func (r RelPath) Contains(other RelPath) bool {
+	return strings.HasPrefix(other.path, r.path+string(filepath.Separator))
 }
 
 // Target is the absolute path an Entry resolves to, derived from its location
