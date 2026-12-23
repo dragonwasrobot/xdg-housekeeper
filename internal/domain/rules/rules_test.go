@@ -69,6 +69,70 @@ var _ = Describe("BuildTable", func() {
 				}),
 		)
 	})
+
+	Context("when two rules give their entries the same target", func() {
+		It("should refuse to build the table", func() {
+			// Given two rules relocating different entries to one target
+			rival := gitRule()
+			rival.App = "git-lfs"
+			rival.EntryName = ".lfsconfig"
+
+			// When building the rule table
+			_, err := BuildTable([]Declaration{gitRule(), rival})
+
+			// Then the table is refused for relocating both to one place
+			Expect(err).To(MatchError(ErrDuplicateTarget))
+		})
+	})
+
+	Context("when two rules give the same path in different locations", func() {
+		It("should accept both rules", func() {
+			// Given two rules sharing a path, each in a location of its own
+			rival := gitRule()
+			rival.App = "git-lfs"
+			rival.EntryName = ".lfsconfig"
+			rival.Location = xdg.LocationData
+
+			// When building the rule table
+			_, err := BuildTable([]Declaration{gitRule(), rival})
+
+			// Then the table is built, since the two targets differ
+			Expect(err).NotTo(HaveOccurred())
+		})
+	})
+
+	Context("when one rule's target lies inside another's", func() {
+		table.DescribeTable("should refuse to build the table",
+			func(first Declaration, second Declaration) {
+				// Given two rules, one relocating inside the target of the other
+				declarations := []Declaration{first, second}
+
+				// When building the rule table
+				_, err := BuildTable(declarations)
+
+				// Then the table is refused for relocating one inside the other
+				Expect(err).To(MatchError(ErrNestedTarget))
+			},
+			table.Entry("for the outer rule declared first",
+				gitRule(), lfsRule()),
+			table.Entry("for the inner rule declared first",
+				lfsRule(), gitRule()),
+		)
+	})
+
+	Context("when one rule's path lies inside another's in a different location", func() {
+		It("should accept both rules", func() {
+			// Given two rules, one path inside the other, in separate locations
+			rival := lfsRule()
+			rival.Location = xdg.LocationData
+
+			// When building the rule table
+			_, err := BuildTable([]Declaration{gitRule(), rival})
+
+			// Then the table is built, since neither target holds the other
+			Expect(err).NotTo(HaveOccurred())
+		})
+	})
 })
 
 // gitRule returns a rule claiming .gitconfig, which relocates by moving.
@@ -78,6 +142,18 @@ func gitRule() Rule {
 		EntryName:  ".gitconfig",
 		Location:   xdg.LocationConfig,
 		RelPath:    relPath("git/config"),
+		Relocation: RelocationMove{},
+	}
+}
+
+// lfsRule returns a rule claiming .lfsconfig, whose target lies inside the
+// target of gitRule.
+func lfsRule() Rule {
+	return Rule{
+		App:        "git-lfs",
+		EntryName:  ".lfsconfig",
+		Location:   xdg.LocationConfig,
+		RelPath:    relPath("git/config/lfs"),
 		Relocation: RelocationMove{},
 	}
 }

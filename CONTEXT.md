@@ -210,6 +210,10 @@ of skipping the declaration at fault.
   which only a *symlink* carries.
 - **duplicate declaration**: the error when two *declarations* name the same
   *entry*, whether two *rules*, two *unsupported entries*, or one of each.
+- **duplicate target**: the error when two *rules* give their *entries* the
+  same *target*, so relocating one would overwrite the other.
+- **nested target**: the error when one *rule*'s *target* lies inside the
+  target of another rule, so the two relocations would collide.
 - **invalid target**: the error when a *rule*'s path can't produce a
   *target*, because the path is absolute, leads outside the rule's *base
   directory*, or names that base directory itself.

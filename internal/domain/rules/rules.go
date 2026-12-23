@@ -95,6 +95,14 @@ func (t Table) Declaration(entryName string) (Declaration, bool) {
 // which leaves no single answer to what becomes of it.
 var ErrDuplicateDeclaration = errors.New("duplicate declaration")
 
+// ErrDuplicateTarget reports that two rules relocate their entries to the same
+// target, so relocating one would overwrite the other.
+var ErrDuplicateTarget = errors.New("duplicate target")
+
+// ErrNestedTarget reports that one rule's target lies inside the target of
+// another rule, so the two relocations would collide.
+var ErrNestedTarget = errors.New("nested target")
+
 // BuildTable builds the rule table from every declaration, refusing a set in
 // which two declarations name the same entry.
 func BuildTable(declarations []Declaration) (Table, error) {
@@ -104,6 +112,16 @@ func BuildTable(declarations []Declaration) (Table, error) {
 
 		return Table{}, fmt.Errorf("entry %q declared by %q and again by %q: %w",
 			entryName, earlierApp, laterApp, ErrDuplicateDeclaration)
+	}
+
+	if earlier, later, duplicated := duplicateTarget(declarations); duplicated {
+		return Table{}, fmt.Errorf("%q and %q relocate to one target: %w",
+			earlier.EntryName, later.EntryName, ErrDuplicateTarget)
+	}
+
+	if outer, inner, nested := nestedTarget(declarations); nested {
+		return Table{}, fmt.Errorf("%q relocates inside the target of %q: %w",
+			inner.EntryName, outer.EntryName, ErrNestedTarget)
 	}
 
 	byEntryName := lo.KeyBy(declarations, entryNameOf)
@@ -129,6 +147,67 @@ func duplicateName(
 	}
 
 	return nil, nil, false
+}
+
+// ruleTarget is a rule's target as the rule gives it, before any base
+// directory is resolved: two rules give the same target only if both parts
+// match.
+type ruleTarget struct {
+	location xdg.Location
+	relPath  xdg.RelPath
+}
+
+// duplicateTarget returns a rule giving the same target as one before it,
+// along with that earlier one, and whether there is such a pair.
+func duplicateTarget(
+	declarations []Declaration,
+) (earlier, later Rule, duplicated bool) {
+	seen := map[ruleTarget]Rule{}
+
+	for _, rule := range lo.FilterMap(declarations, asRule) {
+		target := ruleTarget{location: rule.Location, relPath: rule.RelPath}
+
+		if first, taken := seen[target]; taken {
+			return first, rule, true
+		}
+
+		seen[target] = rule
+	}
+
+	return Rule{}, Rule{}, false
+}
+
+// nestedTarget returns two rules, the target of one lying inside the target of
+// the other, and whether there is such a pair.
+func nestedTarget(
+	declarations []Declaration,
+) (outer, inner Rule, nested bool) {
+	declaredRules := lo.FilterMap(declarations, asRule)
+
+	for i, later := range declaredRules {
+		sameLocation := func(earlier Rule, _ int) bool {
+			return earlier.Location == later.Location
+		}
+
+		for _, earlier := range lo.Filter(declaredRules[:i], sameLocation) {
+			switch {
+			case earlier.RelPath.Contains(later.RelPath):
+				return earlier, later, true
+
+			case later.RelPath.Contains(earlier.RelPath):
+				return later, earlier, true
+			}
+		}
+	}
+
+	return Rule{}, Rule{}, false
+}
+
+// asRule returns the declaration as a Rule, and whether it is one.
+func asRule(declaration Declaration, _ int) (Rule, bool) {
+	rule, isRule := declaration.(Rule)
+
+	return rule, isRule
 }
 
 // entryNameOf returns the name of the entry the declaration names.
