@@ -280,9 +280,17 @@ var _ = Describe("Outcomes", func() {
 				{Path: "/home/dwr/.gitconfig"},
 				{Path: "/home/dwr/.lesshst"},
 			}, nil)
+			outcomes := []plan.Outcome{
+				plan.Relocated{
+					Action: relocatingOf(actions, "/home/dwr/.gitconfig"),
+				},
+				plan.Relocated{
+					Action: relocatingOf(actions, "/home/dwr/.lesshst"),
+				},
+			}
 
 			// When reporting outcomes in which nothing failed
-			report := Outcomes(actions, nil)
+			report := Outcomes(actions, outcomes)
 
 			// Then only the count follows what the user already read
 			Expect(report).To(BeComparableTo(
@@ -300,12 +308,18 @@ var _ = Describe("Outcomes", func() {
 				{Path: "/home/dwr/.gitconfig"},
 				{Path: "/home/dwr/.lesshst"},
 			}, nil)
-			failed := map[plan.Relocation]error{
-				relocationOf(actions, "/home/dwr/.gitconfig"): deniedMkdir(),
+			outcomes := []plan.Outcome{
+				plan.Failed{
+					Action: relocatingOf(actions, "/home/dwr/.gitconfig"),
+					Err:    deniedMkdir(),
+				},
+				plan.Relocated{
+					Action: relocatingOf(actions, "/home/dwr/.lesshst"),
+				},
 			}
 
 			// When reporting the outcomes
-			report := Outcomes(actions, failed)
+			report := Outcomes(actions, outcomes)
 
 			// Then only the failed relocation is spelled out
 			Expect(report).To(BeComparableTo(
@@ -366,17 +380,21 @@ func deniedMkdir() error {
 }
 
 // actionsFor returns the corresponding plan for the specified entries, with
-// states standing in for what a probe found at their targets.
+// states standing in for what a probe found at their targets: a target the
+// states do not name was found free.
 func actionsFor(
 	entries []plan.Entry,
 	states map[xdg.Target]plan.TargetState,
 ) plan.Plan {
 	GinkgoHelper()
 
-	survey, err := plan.Claim(entries, ruleTable(), baseDirs)
-	Expect(err).NotTo(HaveOccurred())
+	survey := plan.Claim(entries, ruleTable(), baseDirs)
+	found := lo.SliceToMap(survey.Targets(),
+		func(target xdg.Target) (xdg.Target, plan.TargetState) {
+			return target, plan.TargetFree{}
+		})
 
-	return plan.Build(survey, states)
+	return plan.Build(survey, lo.Assign(found, states))
 }
 
 // ruleTable returns the rule table the specs plan against: a move rule for
@@ -391,14 +409,14 @@ func ruleTable() rules.Table {
 				App:        "git",
 				EntryName:  ".gitconfig",
 				Location:   xdg.LocationConfig,
-				RelPath:    "git/config",
+				RelPath:    relPath("git/config"),
 				Relocation: rules.RelocationMove{},
 			},
 			{
 				App:       "less",
 				EntryName: ".lesshst",
 				Location:  xdg.LocationState,
-				RelPath:   "less/history",
+				RelPath:   relPath("less/history"),
 				Relocation: rules.RelocationSymlink{
 					Note: "set LESSHISTFILE to make less use the new path " +
 						"directly",
@@ -408,7 +426,7 @@ func ruleTable() rules.Table {
 				App:       "wget",
 				EntryName: ".wgetrc",
 				Location:  xdg.LocationConfig,
-				RelPath:   "wget/wgetrc",
+				RelPath:   relPath("wget/wgetrc"),
 				Relocation: rules.RelocationSymlink{
 					Note: "set WGETRC to make wget use the new path directly",
 				},
@@ -432,18 +450,28 @@ func ruleTable() rules.Table {
 	return table
 }
 
-// relocationOf returns the relocation the plan holds for the entry at
+// relPath returns raw as a relative path, failing the spec if it is invalid.
+func relPath(raw string) xdg.RelPath {
+	GinkgoHelper()
+
+	path, err := xdg.ParseRelPath(raw)
+	Expect(err).NotTo(HaveOccurred())
+
+	return path
+}
+
+// relocatingOf returns the relocating action the plan holds for the entry at
 // entryPath, failing the spec if the plan relocates no such entry.
-func relocationOf(actions plan.Plan, entryPath string) plan.Relocation {
+func relocatingOf(actions plan.Plan, entryPath string) plan.Relocating {
 	GinkgoHelper()
 
 	action, found := lo.Find(actions, func(action plan.Action) bool {
-		return action.EntryPath() == entryPath
+		return action.Entry().Path == entryPath
 	})
 	Expect(found).To(BeTrue())
 
-	relocation, relocates := action.(plan.Relocation)
+	relocating, relocates := action.(plan.Relocating)
 	Expect(relocates).To(BeTrue())
 
-	return relocation
+	return relocating
 }

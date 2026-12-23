@@ -51,9 +51,7 @@ func (s Survey) Targets() []xdg.Target {
 // Claim surveys the entries in home against the rule table, pairing each with
 // the candidate its rule produced. An entry no rule claims yields no candidate
 // but stays in the survey, since the plan still has to account for it.
-func Claim(
-	entries []Entry, table rules.Table, baseDirs xdg.BaseDirs,
-) (Survey, error) {
+func Claim(entries []Entry, table rules.Table, baseDirs xdg.BaseDirs) Survey {
 	claimedBy := lo.KeyBy(table.Rules(), func(rule rules.Rule) string {
 		return rule.EntryName
 	})
@@ -66,16 +64,10 @@ func Claim(
 			continue
 		}
 
-		targetPath, err := baseDirs.Target(rule.RelPath, rule.Location)
-		if err != nil {
-			return Survey{}, fmt.Errorf("resolve target for %q: %w",
-				rule.App, err)
-		}
-
 		candidates = append(candidates, Candidate{
 			Rule:   rule,
 			Entry:  entry,
-			Target: targetPath,
+			Target: baseDirs.Target(rule.RelPath, rule.Location),
 		})
 	}
 
@@ -83,7 +75,7 @@ func Claim(
 		entries:     entries,
 		candidates:  candidates,
 		unsupported: table.UnsupportedEntries(),
-	}, nil
+	}
 }
 
 // Plan is the ordered set of actions covering every entry found in home.
@@ -96,8 +88,8 @@ type Plan []Action
 type Action interface {
 	isAction()
 
-	// EntryPath returns the path in home of the entry this action covers.
-	EntryPath() string
+	// Entry returns the entry in home this action covers.
+	Entry() Entry
 }
 
 // Managed is an action whose entry an app owns.
@@ -110,11 +102,12 @@ type Managed interface {
 	App() string
 }
 
-// Relocation is an action that moves its entry to a target.
+// Relocating is an action that moves its entry to a target. Every relocating
+// action is Managed: only a rule relocates an entry, and a rule names its app.
 //
 //sumtype:decl
-type Relocation interface {
-	Action
+type Relocating interface {
+	Managed
 
 	// Target returns the path the entry relocates to.
 	Target() xdg.Target
@@ -122,9 +115,9 @@ type Relocation interface {
 
 // Move relocates the entry to its target, leaving nothing behind.
 type Move struct {
-	app       string
-	entryPath string
-	target    xdg.Target
+	app    string
+	entry  Entry
+	target xdg.Target
 }
 
 // isAction implements Action.
@@ -133,19 +126,19 @@ func (Move) isAction() {}
 // App implements Managed.
 func (m Move) App() string { return m.app }
 
-// EntryPath implements Action.
-func (m Move) EntryPath() string { return m.entryPath }
+// Entry implements Action.
+func (m Move) Entry() Entry { return m.entry }
 
-// Target implements Relocation.
+// Target implements Relocating.
 func (m Move) Target() xdg.Target { return m.target }
 
 // Symlink relocates the entry to its target and leaves a link at the old
 // path, so an app that cannot be pointed at the new location keeps working.
 type Symlink struct {
-	app       string
-	entryPath string
-	target    xdg.Target
-	note      string
+	app    string
+	entry  Entry
+	target xdg.Target
+	note   string
 }
 
 // isAction implements Action.
@@ -154,10 +147,10 @@ func (Symlink) isAction() {}
 // App implements Managed.
 func (s Symlink) App() string { return s.app }
 
-// EntryPath implements Action. It is also where the link is left behind.
-func (s Symlink) EntryPath() string { return s.entryPath }
+// Entry implements Action. Its path is also where the link is left behind.
+func (s Symlink) Entry() Entry { return s.entry }
 
-// Target implements Relocation.
+// Target implements Relocating.
 func (s Symlink) Target() xdg.Target { return s.target }
 
 // Note returns what the user has to do to make the link redundant.
@@ -165,9 +158,9 @@ func (s Symlink) Note() (string, bool) { return s.note, s.note != "" }
 
 // Occupied skips the entry, because something already exists at its target.
 type Occupied struct {
-	app       string
-	entryPath string
-	target    xdg.Target
+	app    string
+	entry  Entry
+	target xdg.Target
 }
 
 // isAction implements Action.
@@ -176,8 +169,8 @@ func (Occupied) isAction() {}
 // App implements Managed.
 func (o Occupied) App() string { return o.app }
 
-// EntryPath implements Action.
-func (o Occupied) EntryPath() string { return o.entryPath }
+// Entry implements Action.
+func (o Occupied) Entry() Entry { return o.entry }
 
 // OccupiedTarget returns the target something already sits at.
 func (o Occupied) OccupiedTarget() xdg.Target { return o.target }
@@ -185,9 +178,9 @@ func (o Occupied) OccupiedTarget() xdg.Target { return o.target }
 // Blocked skips the entry, because a non-directory exists on the path where the
 // target's parent directories need to be.
 type Blocked struct {
-	app       string
-	entryPath string
-	blocker   string
+	app     string
+	entry   Entry
+	blocker string
 }
 
 // isAction implements Action.
@@ -196,17 +189,17 @@ func (Blocked) isAction() {}
 // App implements Managed.
 func (b Blocked) App() string { return b.app }
 
-// EntryPath implements Action.
-func (b Blocked) EntryPath() string { return b.entryPath }
+// Entry implements Action.
+func (b Blocked) Entry() Entry { return b.entry }
 
 // Blocker returns the file standing between the entry and its target.
 func (b Blocked) Blocker() string { return b.blocker }
 
 // Unsupported captures an entry that cannot be relocated.
 type Unsupported struct {
-	app       string
-	entryPath string
-	obstacle  string
+	app      string
+	entry    Entry
+	obstacle string
 }
 
 // isAction implements Action.
@@ -215,22 +208,22 @@ func (Unsupported) isAction() {}
 // App implements Managed. An unsupported app still owns its entries.
 func (u Unsupported) App() string { return u.app }
 
-// EntryPath implements Action.
-func (u Unsupported) EntryPath() string { return u.entryPath }
+// Entry implements Action.
+func (u Unsupported) Entry() Entry { return u.entry }
 
 // Obstacle returns what stands in the way of relocating the app at all.
 func (u Unsupported) Obstacle() string { return u.obstacle }
 
 // Unmanaged skips the entry, because no rule claims it.
 type Unmanaged struct {
-	entryPath string
+	entry Entry
 }
 
 // isAction implements Action.
 func (Unmanaged) isAction() {}
 
-// EntryPath implements Action.
-func (u Unmanaged) EntryPath() string { return u.entryPath }
+// Entry implements Action.
+func (u Unmanaged) Entry() Entry { return u.entry }
 
 // TargetState is what a probe found standing between an entry and its target.
 //
@@ -238,6 +231,13 @@ func (u Unmanaged) EntryPath() string { return u.entryPath }
 type TargetState interface {
 	isTargetState()
 }
+
+// TargetFree reports that nothing stands in the way of relocating to the
+// target.
+type TargetFree struct{}
+
+// isTargetState implements TargetState.
+func (TargetFree) isTargetState() {}
 
 // TargetOccupied reports that something already exists at the target.
 type TargetOccupied struct{}
@@ -280,52 +280,55 @@ func relocations(survey Survey, states map[xdg.Target]TargetState) []Action {
 }
 
 // checkRelocationSkip returns the action that skips the entry when the probe
-// state stops it from relocating. Returns nil otherwise.
+// state stops it from relocating, and whether it does. It panics on a target
+// the probe never reached.
 func checkRelocationSkip(
 	candidate Candidate, states map[xdg.Target]TargetState,
 ) (Action, bool) {
 	rule := candidate.Rule
-	entryPath := candidate.Entry.Path
+	state := states[candidate.Target]
 
-	switch state := states[candidate.Target].(type) {
+	switch state := state.(type) {
+	case TargetFree:
+		return nil, false
+
 	case TargetOccupied:
 		return Occupied{
-			app:       rule.App,
-			entryPath: entryPath,
-			target:    candidate.Target,
+			app:    rule.App,
+			entry:  candidate.Entry,
+			target: candidate.Target,
 		}, true
 
 	case TargetBlocked:
 		return Blocked{
-			app:       rule.App,
-			entryPath: entryPath,
-			blocker:   state.Blocker,
+			app:     rule.App,
+			entry:   candidate.Entry,
+			blocker: state.Blocker,
 		}, true
 	}
 
-	return nil, false
+	panic(fmt.Sprintf("undefined target state %T", state))
 }
 
 // relocationFor returns the action for the relocation the candidate's rule
 // declares. It panics on a rule declaring no relocation.
 func relocationFor(candidate Candidate) Action {
 	rule := candidate.Rule
-	entryPath := candidate.Entry.Path
 
 	switch relocation := rule.Relocation.(type) {
 	case rules.RelocationMove:
 		return Move{
-			app:       rule.App,
-			entryPath: entryPath,
-			target:    candidate.Target,
+			app:    rule.App,
+			entry:  candidate.Entry,
+			target: candidate.Target,
 		}
 
 	case rules.RelocationSymlink:
 		return Symlink{
-			app:       rule.App,
-			entryPath: entryPath,
-			target:    candidate.Target,
-			note:      relocation.Note,
+			app:    rule.App,
+			entry:  candidate.Entry,
+			target: candidate.Target,
+			note:   relocation.Note,
 		}
 	}
 
@@ -361,13 +364,13 @@ func checkUnclaimedSkip(entry Entry,
 
 	unsupported, named := unsupportedEntries[entry.Name()]
 	if !named {
-		return Unmanaged{entryPath: entry.Path}, true
+		return Unmanaged{entry: entry}, true
 	}
 
 	return Unsupported{
-		app:       unsupported.App,
-		entryPath: entry.Path,
-		obstacle:  unsupported.Obstacle,
+		app:      unsupported.App,
+		entry:    entry,
+		obstacle: unsupported.Obstacle,
 	}, true
 }
 
@@ -417,5 +420,41 @@ func byAppThenEntry(a Managed, b Managed) int {
 
 // byEntry orders two actions by the entry they cover.
 func byEntry(a Action, b Action) int {
-	return strings.Compare(a.EntryPath(), b.EntryPath())
+	return strings.Compare(a.Entry().Path, b.Entry().Path)
+}
+
+// Outcome is what came of carrying out one relocation of a plan: the entry
+// was relocated, or the relocation failed.
+//
+//sumtype:decl
+type Outcome interface {
+	isOutcome()
+}
+
+// Relocated reports that the relocating action was carried out.
+type Relocated struct {
+	Action Relocating
+}
+
+// isOutcome implements Outcome.
+func (Relocated) isOutcome() {}
+
+// Failed reports that the relocating action could not be carried out, and why.
+type Failed struct {
+	Action Relocating
+	Err    error
+}
+
+// isOutcome implements Outcome.
+func (Failed) isOutcome() {}
+
+// Failures returns the outcomes of the relocations that failed.
+func Failures(outcomes []Outcome) []Failed {
+	asFailed := func(outcome Outcome, _ int) (Failed, bool) {
+		failed, isFailed := outcome.(Failed)
+
+		return failed, isFailed
+	}
+
+	return lo.FilterMap(outcomes, asFailed)
 }

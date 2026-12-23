@@ -115,7 +115,7 @@ var _ = Describe("Probe", func() {
 	})
 
 	Context("when only some of the targets are occupied", func() {
-		It("should report the ones something already exists at", func() {
+		It("should tell the occupied targets from the free ones", func() {
 			// Given a target something exists at, and one that is free
 			occupiedTarget := filepath.Join(basePath, "git", "config")
 			freeTarget := filepath.Join(basePath, "less", "history")
@@ -126,10 +126,11 @@ var _ = Describe("Probe", func() {
 			// When probing the targets
 			states, err := Probe(targets(occupiedTarget, freeTarget))
 
-			// Then the free target is left out
+			// Then each target is reported, the free one as free
 			Expect(err).NotTo(HaveOccurred())
 			Expect(states).To(BeComparableTo(map[xdg.Target]plan.TargetState{
 				xdg.Target(occupiedTarget): plan.TargetOccupied{},
+				xdg.Target(freeTarget):     plan.TargetFree{},
 			}))
 		})
 	})
@@ -190,7 +191,9 @@ var _ = Describe("Probe", func() {
 
 			// Then nothing stands in the way of relocating to the target
 			Expect(err).NotTo(HaveOccurred())
-			Expect(states).To(BeComparableTo(map[xdg.Target]plan.TargetState{}))
+			Expect(states).To(BeComparableTo(map[xdg.Target]plan.TargetState{
+				xdg.Target(linkedTarget): plan.TargetFree{},
+			}))
 		})
 	})
 

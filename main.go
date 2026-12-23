@@ -113,8 +113,13 @@ func runHousekeeping(
 	case cli.ConfirmationWithheld:
 		return false, runPlan(home, stdout)
 
-	case cli.ConfirmationAsked, cli.ConfirmationGiven:
-		return runApply(home, confirmation, stdin, stdout)
+	case cli.ConfirmationAsked:
+		askUser := func() (bool, error) { return confirm(stdin, stdout) }
+
+		return runApply(home, askUser, stdout)
+
+	case cli.ConfirmationGiven:
+		return runApply(home, confirmedUpFront, stdout)
 
 	default:
 		panic(fmt.Sprintf("undefined confirmation %q", confirmation))
@@ -145,12 +150,11 @@ func (e actionsFailedError) Error() string {
 	return fmt.Sprintf("%d actions failed", e.count)
 }
 
-// runApply reports the plan, carries it out and reports what came of it. It
-// reports whether it got as far as carrying the plan out.
+// runApply reports the plan, carries it out once confirmed, and reports what
+// came of it. It reports whether it got as far as carrying the plan out.
 func runApply(
 	home string,
-	confirmation cli.Confirmation,
-	stdin io.Reader,
+	confirmed func() (bool, error),
 	stdout io.Writer,
 ) (bool, error) {
 	actions, baseDirs, err := planFor(home)
@@ -163,25 +167,23 @@ func runApply(
 		return false, err
 	}
 
-	if confirmation == cli.ConfirmationAsked {
-		confirmed, err := confirm(stdin, stdout)
-		if err != nil {
-			return false, err
-		}
-
-		if !confirmed {
-			return false, writeOut(stdout, report.Declined(actions))
-		}
+	approved, err := confirmed()
+	if err != nil {
+		return false, err
 	}
 
-	failed := applyActions(actions)
+	if !approved {
+		return false, writeOut(stdout, report.Declined(actions))
+	}
 
-	if err := writeOut(stdout, report.Outcomes(actions, failed)); err != nil {
+	outcomes := applyActions(actions)
+
+	if err := writeOut(stdout, report.Outcomes(actions, outcomes)); err != nil {
 		return true, err
 	}
 
-	if len(failed) > 0 {
-		return true, actionsFailedError{count: len(failed)}
+	if failures := plan.Failures(outcomes); len(failures) > 0 {
+		return true, actionsFailedError{count: len(failures)}
 	}
 
 	return true, nil
@@ -203,6 +205,9 @@ func confirm(stdin io.Reader, stdout io.Writer) (bool, error) {
 	return answer == "y" || answer == "yes", nil
 }
 
+// confirmedUpFront approves the plan without asking, as the --yes flag does.
+func confirmedUpFront() (bool, error) { return true, nil }
+
 // planFor derives a plan for the entries in the home directory, along with the
 // base directories every target was resolved against.
 func planFor(home string) (plan.Plan, xdg.BaseDirs, error) {
@@ -220,35 +225,35 @@ func planFor(home string) (plan.Plan, xdg.BaseDirs, error) {
 }
 
 // applyActions carries out every relocation the plan holds, leaving the
-// entries it skips where they are, and reports what went wrong for each
-// relocation that failed.
+// entries it skips where they are, and reports the outcome of each relocation.
 //
 // A failed action doesn't stop the process half as relocations are independent.
-func applyActions(actions plan.Plan) map[plan.Relocation]error {
-	asRelocation := func(action plan.Action, _ int) (plan.Relocation, bool) {
-		relocation, relocates := action.(plan.Relocation)
-		return relocation, relocates
+func applyActions(actions plan.Plan) []plan.Outcome {
+	asRelocating := func(action plan.Action, _ int) (plan.Relocating, bool) {
+		relocating, relocates := action.(plan.Relocating)
+		return relocating, relocates
 	}
 
-	failed := map[plan.Relocation]error{}
-
-	for _, relocation := range lo.FilterMap(actions, asRelocation) {
-		if err := applyAction(relocation); err != nil {
-			failed[relocation] = err
-		}
-	}
-
-	return failed
+	return lo.Map(lo.FilterMap(actions, asRelocating), outcomeOf)
 }
 
-// applyAction carries out one relocation.
-func applyAction(action plan.Relocation) error {
+// outcomeOf carries out one relocating action and reports what came of it.
+func outcomeOf(action plan.Relocating, _ int) plan.Outcome {
+	if err := applyAction(action); err != nil {
+		return plan.Failed{Action: action, Err: err}
+	}
+
+	return plan.Relocated{Action: action}
+}
+
+// applyAction carries out one relocating action.
+func applyAction(action plan.Relocating) error {
 	switch action := action.(type) {
 	case plan.Move:
-		return fsys.Move(action.EntryPath(), action.Target())
+		return fsys.Move(action.Entry().Path, action.Target())
 
 	case plan.Symlink:
-		return fsys.Symlink(action.EntryPath(), action.Target())
+		return fsys.Symlink(action.Entry().Path, action.Target())
 	}
 
 	panic(fmt.Sprintf("undefined relocation %T", action))
@@ -288,10 +293,7 @@ func buildPlan(home string, baseDirs xdg.BaseDirs) (plan.Plan, error) {
 		return nil, err
 	}
 
-	survey, err := plan.Claim(entries, table, baseDirs)
-	if err != nil {
-		return nil, err
-	}
+	survey := plan.Claim(entries, table, baseDirs)
 
 	states, err := fsys.Probe(survey.Targets())
 	if err != nil {

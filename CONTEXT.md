@@ -76,9 +76,12 @@ there, or why they stay put.
   it, such as `git`, `wget`, or `gnupg`. One app can own several entries.
   `claude` owns both `.claude.json` and `.claude/`, and needs a *rule* for each.
 - **rule**: a declaration of where one *app*'s *entry* belongs and how it gets
-  there. It gives a *location*, a path inside that location's *base directory*,
-  and a *relocation*. For example, `git`'s rule moves `.gitconfig` to
-  `git/config` in the config base directory.
+  there. It gives a *location*, a *relative path*, and a *relocation*. For
+  example, `git`'s rule moves `.gitconfig` to `git/config` in the config base
+  directory.
+- **relative path**: the path a *rule* gives inside its *location*'s *base
+  directory*, such as `git/config`. It is never absolute, never climbs out of
+  that base directory, and never names the base directory itself.
 - **claim**: a *rule* claims the one *entry* it names, and no entry is claimed
   by more than one rule.
 - **relocation**: how a *rule* gets its *entry* into place. A *move* takes the
@@ -203,5 +206,5 @@ of skipping the declaration at fault.
 - **claimed unsupported entry**: the error when a *rule* claims an entry that
   is also an *unsupported entry*.
 - **invalid target**: the error when a *rule*'s path can't produce a
-  *target*, because the path is absolute or leads outside the rule's *base
-  directory*. A run only finds it for a rule whose *entry* is in *home*.
+  *target*, because the path is absolute, leads outside the rule's *base
+  directory*, or names that base directory itself.

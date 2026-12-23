@@ -117,10 +117,9 @@ var _ = Describe("Target", func() {
 	table.DescribeTable("should join a path onto its location's base directory",
 		func(location Location, relPath string, want Target) {
 			// When resolving a path relative to that location's base
-			target, err := baseDirs.Target(relPath, location)
+			target := baseDirs.Target(RelPath{path: relPath}, location)
 
 			// Then the target exists inside the base directory
-			Expect(err).NotTo(HaveOccurred())
 			Expect(target).To(BeComparableTo(want))
 		},
 		table.Entry("for the config location",
@@ -137,12 +136,37 @@ var _ = Describe("Target", func() {
 			Target("/home/dwr/.cache/wget")),
 	)
 
-	Context("when the path does not point inside its base directory", func() {
+	Context("when the specification does not define the location", func() {
+		It("should abort rather than name a target", func() {
+			// When resolving an otherwise valid path against a location
+			// outside the four the specification defines
+			resolve := func() {
+				baseDirs.Target(RelPath{path: "git/config"}, Location(""))
+			}
+
+			// Then the tool panics rather than reporting a failure
+			Expect(resolve).To(Panic())
+		})
+	})
+})
+
+var _ = Describe("ParseRelPath", func() {
+	It("should accept a path inside a base directory, in its cleaned form", func() {
+		// When parsing a path inside a base directory, spelled the long way
+		relPath, err := ParseRelPath("git/./config")
+
+		// Then it is kept in the one spelling every equal path shares
+		Expect(err).NotTo(HaveOccurred())
+		Expect(relPath).To(BeComparableTo(RelPath{path: "git/config"},
+			cmp.AllowUnexported(RelPath{})))
+	})
+
+	Context("when the path does not point inside a base directory", func() {
 		table.DescribeTable("should refuse to name a target at all",
-			func(relPath string) {
-				// When resolving a path that does not point to something
-				// inside that base directory
-				_, err := baseDirs.Target(relPath, LocationConfig)
+			func(raw string) {
+				// When parsing a path that does not point to something
+				// inside a base directory
+				_, err := ParseRelPath(raw)
 
 				// Then it refuses to name a target at all
 				Expect(err).To(MatchError(ErrInvalidTarget))
@@ -152,20 +176,6 @@ var _ = Describe("Target", func() {
 			table.Entry("because it specifies the base directory itself", "."),
 			table.Entry("because it specifies nothing at all", ""),
 		)
-	})
-
-	Context("when the specification does not define the location", func() {
-		It("should abort rather than name a target", func() {
-			// When resolving an otherwise valid path against a location
-			// outside the four the specification defines
-			resolve := func() {
-				//nolint:errcheck // it panics before it can return an error
-				baseDirs.Target("git/config", Location(""))
-			}
-
-			// Then the tool panics rather than reporting a failure
-			Expect(resolve).To(Panic())
-		})
 	})
 })
 

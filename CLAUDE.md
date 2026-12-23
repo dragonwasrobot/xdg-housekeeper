@@ -101,7 +101,7 @@ reading the diff.
   leaves implicit in its `continue`s, and a named callback keeps the predicate
   legible. Write the loop instead where a step returns an error: a callback
   cannot, so the error would have to be collected outside the call — which is
-  why `plan.Claim` is a loop.
+  why `catalog`'s `rulesFrom` is a loop.
 - **`defer` cleanup immediately after acquiring.** The `defer f.Close()` goes on
   the line after the successful open, never at the end of the function — the
   pairing stays visible and no early return can skip it. That holds for a file
@@ -179,8 +179,8 @@ reading the diff.
 - **Validate untrusted input once, at the edge that reads it.** Flag parsing,
   environment reads, and file contents are where a value gets checked; nothing
   deeper repeats that check. A function still rejects what only it can judge —
-  `BaseDirs.Target` returns `ErrInvalidTarget` for a path that escapes its base
-  directory — because that is a fact about the result it computed, not a
+  `rules.BuildTable` returns `ErrDuplicateClaim` for two app files claiming the
+  same entry — because that is a fact about the result it computed, not a
   re-check of where its arguments came from.
 
 ### Naming
@@ -202,7 +202,7 @@ reading the diff.
 - **Name your conditionals.** Bind a complex boolean to a named local before
   branching on it, or extract a complex predicate into a named function.
   `if !insideBase` beats re-reading the conjunction at the branch — see
-  `insideBase` and `within` in `internal/domain/xdg/xdg.go`.
+  `ParseRelPath` in `internal/domain/xdg/xdg.go`.
 - **Name your transformation chains.** When a contiguous run of statements
   exists only to turn one value into another, and the rest of the function does
   something else with the result, that run wants a name — a signal that fires
@@ -274,7 +274,7 @@ one and a fact every variant carries can live on the interface rather than in a
 type switch. A variant the package **accepts** exports its fields instead: a
 caller has to construct it, and Go cannot stop a zero-value composite literal,
 so a constructor there is ceremony rather than a constraint. Name them as the
-domain language already does — `EntryPath` is `Entry.Path`, `Target` is
+domain language already does — `Entry` returns the `Entry` itself, `Target` is
 `Candidate.Target` — never a fresh `From`/`To` pair for a path named elsewhere:
 
 ```go
@@ -284,8 +284,8 @@ domain language already does — `EntryPath` is `Entry.Path`, `Target` is
 type Action interface {
     isAction()
 
-    // EntryPath returns the path in home of the entry this action covers.
-    EntryPath() string
+    // Entry returns the entry in home this action covers.
+    Entry() Entry
 }
 
 // Managed is an action whose entry an app owns, which is every action but
@@ -299,12 +299,12 @@ type Managed interface {
     App() string
 }
 
-// Relocation is an action that moves its entry to a target, rather than
-// leaving it where it is.
+// Relocating is an action that moves its entry to a target, rather than
+// leaving it where it is. Every relocating action is Managed.
 //
 //sumtype:decl
-type Relocation interface {
-    Action
+type Relocating interface {
+    Managed
 
     // Target returns the path the entry relocates to.
     Target() xdg.Target
@@ -312,29 +312,29 @@ type Relocation interface {
 
 // Move relocates the entry to its target, leaving nothing behind.
 type Move struct {
-    app       string
-    entryPath string
-    target    xdg.Target
+    app    string
+    entry  Entry
+    target xdg.Target
 }
 
 // App implements Managed.
 func (m Move) App() string { return m.app }
 
-// EntryPath implements Action.
-func (m Move) EntryPath() string { return m.entryPath }
+// Entry implements Action.
+func (m Move) Entry() Entry { return m.entry }
 
-// Target implements Relocation.
+// Target implements Relocating.
 func (m Move) Target() xdg.Target { return m.target }
 
 // Unmanaged skips the entry, because no rule claims it. It is neither Managed
-// nor a Relocation: nothing here knows which app the entry belongs to, and the
+// nor Relocating: nothing here knows which app the entry belongs to, and the
 // entry stays where it is.
 type Unmanaged struct {
-    entryPath string
+    entry Entry
 }
 
-// EntryPath implements Action.
-func (u Unmanaged) EntryPath() string { return u.entryPath }
+// Entry implements Action.
+func (u Unmanaged) Entry() Entry { return u.entry }
 
 func (Move) isAction()      {}
 func (Unmanaged) isAction() {}
@@ -347,8 +347,9 @@ That is the optional-field lie §Modelling data forbids.
 
 A value **every** variant carries goes on the base interface, where a forgotten
 variant is a compile error rather than a lint finding — here that is
-`EntryPath` alone. A value a **subset** carries goes on a capability interface
-embedding `Action`, and the consumer takes that instead:
+`Entry` alone. A value a **subset** carries goes on a capability interface
+embedding `Action`, or a facet of it when the subset nests inside one, as
+`Relocating` embeds `Managed`; the consumer takes that instead:
 `actionLines(action Managed)` never has to ask whether an app exists, and
 `gochecksumtype` checks its switch against the facet's own variants. A value
 **one** variant carries stays a plain accessor on it, as `Blocked.Blocker` is.
@@ -420,14 +421,14 @@ not place:
   already said.
 - Which verb is an API decision, not a formatting one. `%w` publishes the
   wrapped error's identity as part of what this package promises, so reach for
-  it when callers should branch on that identity — `plan.Claim` wraps
-  `xdg.ErrInvalidTarget` with it, so a caller can still tell a target outside
-  its base directory from any other failure. Use `%v` when identity is not the
-  point: a raw `*os.PathError` or errno crossing out of `internal/infra` is an
-  implementation detail, and `%w` there commits to it forever. A deliberate
-  `%v` in a wrap carries `//nolint:errorlint // …` naming the detail being kept
-  in; `nolintlint` enforces that the reason is there, not that it says
-  anything.
+  it when callers should branch on that identity — `xdg.ParseRelPath` wraps
+  `ErrInvalidTarget` with it, and every layer above keeps `%w`, so a caller
+  can still tell an app file's invalid target from any other failure. Use `%v`
+  when identity is not the point: a raw `*os.PathError` or errno crossing out
+  of `internal/infra` is an implementation detail, and `%w` there commits to it
+  forever. A deliberate `%v` in a wrap carries `//nolint:errorlint // …` naming
+  the detail being kept in; `nolintlint` enforces that the reason is there, not
+  that it says anything.
 - Callers branch with `errors.Is` for identity and `errors.As` when they need
   data out of the failure; a failure carrying data wants its own error type.
   Reach for `errors.AsType[E]` only where that data is used: discarding its
@@ -443,22 +444,22 @@ not place:
 // internal/domain/xdg/xdg.go — doc comments elided
 var ErrInvalidTarget = errors.New("target is not inside an XDG base directory")
 
-func (b BaseDirs) Target(relPath string, location Location) (Target, error) {
-    basePath := b.BaseDir(location)
-    targetPath := filepath.Join(basePath, relPath)
-    insideBase := !filepath.IsAbs(relPath) && within(targetPath, basePath)
+func ParseRelPath(raw string) (RelPath, error) {
+    cleanPath := filepath.Clean(raw)
+    namesBase := cleanPath == "."
+    insideBase := filepath.IsLocal(raw) && !namesBase
 
     if !insideBase {
-        return "", fmt.Errorf("resolve %q: %w", relPath, ErrInvalidTarget)
+        return RelPath{}, fmt.Errorf("path %q: %w", raw, ErrInvalidTarget)
     }
 
-    return Target(targetPath), nil
+    return RelPath{path: cleanPath}, nil
 }
 
-// internal/domain/plan/plan.go — each layer wraps with the context it has
-targetPath, err := baseDirs.Target(rule.RelPath, rule.Location)
+// internal/infra/catalog/catalog.go — each layer wraps with the context it has
+rule, err := ruleFrom(file.App, raw)
 if err != nil {
-    return Survey{}, fmt.Errorf("resolve target for %q: %w", rule.App, err)
+    return nil, fmt.Errorf("rule for %q: %w", raw.EntryName, err)
 }
 
 // main.go — the chain arrives whole, and only run picks the exit code

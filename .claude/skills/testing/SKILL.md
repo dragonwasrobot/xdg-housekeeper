@@ -101,10 +101,9 @@ var _ = Describe("Target", func() {
     table.DescribeTable("should join a path onto its location's base directory",
         func(location Location, relPath string, want Target) {
             // When resolving a path relative to that location's base
-            target, err := baseDirs.Target(relPath, location)
+            target := baseDirs.Target(RelPath{path: relPath}, location)
 
             // Then the target exists inside the base directory
-            Expect(err).NotTo(HaveOccurred())
             Expect(target).To(BeComparableTo(want))
         },
         table.Entry("for the config location",
@@ -129,7 +128,7 @@ that value — `for the config location`. Where they differ by *why* the same
 behavior holds, the condition goes in a `Context` and each row starts `because`:
 
 ```
-Target when the path does not point inside its base directory
+ParseRelPath when the path does not point inside a base directory
   should refuse to name a target at all because it is absolute
 ```
 
