@@ -9,9 +9,9 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"path/filepath"
 	"slices"
-
-	"github.com/samber/lo"
+	"strings"
 
 	"github.com/dragonwasrobot/xdg-housekeeper/internal/domain/rules"
 	"github.com/dragonwasrobot/xdg-housekeeper/internal/domain/xdg"
@@ -28,6 +28,9 @@ var ErrUnknownLocation = errors.New("unknown location")
 // ErrNoteOnMove reports that an app file gives a move a note, which only a
 // symlink carries.
 var ErrNoteOnMove = errors.New("note on a move")
+
+// ErrInvalidEntryName reports an entry name lacking a dot, a path, "." or "..".
+var ErrInvalidEntryName = errors.New("invalid entry name")
 
 // ErrMalformedAppFile reports that an app file is not a JSON document in the
 // app file format.
@@ -103,7 +106,12 @@ func loadAppFile(dir fs.FS, path string) ([]rules.Declaration, error) {
 		return nil, err
 	}
 
-	return append(declared, unsupportedFrom(file)...), nil
+	unsupported, err := unsupportedFrom(file)
+	if err != nil {
+		return nil, err
+	}
+
+	return append(declared, unsupported...), nil
 }
 
 // readAppFile reads the app file at path as it is written.
@@ -161,6 +169,11 @@ func rulesFrom(file appFile) ([]rules.Declaration, error) {
 
 // ruleFrom returns the rule an app file writes for the specified app.
 func ruleFrom(app string, raw ruleJSON) (rules.Rule, error) {
+	entryName, err := entryNameFrom(raw.EntryName)
+	if err != nil {
+		return rules.Rule{}, err
+	}
+
 	location, err := locationFrom(raw.Location)
 	if err != nil {
 		return rules.Rule{}, err
@@ -178,11 +191,27 @@ func ruleFrom(app string, raw ruleJSON) (rules.Rule, error) {
 
 	return rules.Rule{
 		App:        app,
-		EntryName:  raw.EntryName,
+		EntryName:  entryName,
 		Location:   location,
 		RelPath:    relPath,
 		Relocation: relocation,
 	}, nil
+}
+
+// entryNameFrom returns the entry name an app file writes, refusing one
+// without a leading dot, a path rather than a name, or home or its parent.
+func entryNameFrom(raw string) (string, error) {
+	dotted := strings.HasPrefix(raw, ".")
+	bareName := filepath.Base(raw) == raw
+	namesHome := raw == "."
+	namesParent := raw == ".."
+	isEntryName := dotted && bareName && !namesHome && !namesParent
+
+	if !isEntryName {
+		return "", ErrInvalidEntryName
+	}
+
+	return raw, nil
 }
 
 // locationFrom returns the location an app file writes, refusing one the XDG
@@ -218,13 +247,22 @@ func relocationFrom(raw relocationJSON) (rules.Relocation, error) {
 }
 
 // unsupportedFrom returns the unsupported entries an app file writes.
-func unsupportedFrom(file appFile) []rules.Declaration {
-	return lo.Map(file.Unsupported,
-		func(raw unsupportedJSON, _ int) rules.Declaration {
-			return rules.UnsupportedEntry{
-				App:       file.App,
-				EntryName: raw.EntryName,
-				Obstacle:  raw.Obstacle,
-			}
+func unsupportedFrom(file appFile) ([]rules.Declaration, error) {
+	declared := make([]rules.Declaration, 0, len(file.Unsupported))
+
+	for _, raw := range file.Unsupported {
+		entryName, err := entryNameFrom(raw.EntryName)
+		if err != nil {
+			return nil, fmt.Errorf("unsupported entry %q: %w",
+				raw.EntryName, err)
+		}
+
+		declared = append(declared, rules.UnsupportedEntry{
+			App:       file.App,
+			EntryName: entryName,
+			Obstacle:  raw.Obstacle,
 		})
+	}
+
+	return declared, nil
 }

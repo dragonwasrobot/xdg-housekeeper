@@ -199,6 +199,9 @@ of skipping the declaration at fault.
   the app file format, such as one carrying a key the format does not define.
 - **missing app**: the error when an *app file* does not name the *app* its
   declarations belong to.
+- **invalid entry name**: the error when an *app file* names an *entry* without
+  a leading dot, by a path rather than a name, or as *home* itself (`.`) or
+  its parent (`..`).
 - **unknown location**: the error when an *app file* names a *location* the XDG
   specification does not define.
 - **unknown relocation**: the error when an *app file* names a *relocation*

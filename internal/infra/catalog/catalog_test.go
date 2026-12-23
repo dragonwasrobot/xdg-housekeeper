@@ -156,7 +156,35 @@ var _ = Describe("Load", func() {
 			table.Entry("because it gives a rule a path naming its base directory itself",
 				`"relPath": "git/config"`, `"relPath": "."`,
 				xdg.ErrInvalidTarget),
+			table.Entry("because it names an entry without a leading dot",
+				`"entryName": ".gitconfig"`, `"entryName": "gitconfig"`,
+				ErrInvalidEntryName),
+			table.Entry("because it names an entry by a path rather than a name",
+				`"entryName": ".gitconfig"`, `"entryName": ".config/git"`,
+				ErrInvalidEntryName),
+			table.Entry("because it names home itself",
+				`"entryName": ".gitconfig"`, `"entryName": "."`,
+				ErrInvalidEntryName),
+			table.Entry("because it names the directory holding home",
+				`"entryName": ".gitconfig"`, `"entryName": ".."`,
+				ErrInvalidEntryName),
 		)
+	})
+
+	Context("when an app file declares an unsupported entry by an invalid name", func() {
+		It("should refuse to load the table", func() {
+			// Given the bash app file, naming an entry without a leading dot
+			file := strings.Replace(bashAppFile, `".bashrc"`, `"bashrc"`, 1)
+			dir := fstest.MapFS{
+				"bash.json": &fstest.MapFile{Data: []byte(file)},
+			}
+
+			// When loading the rule table
+			_, err := Load(dir)
+
+			// Then the table is refused for the entry's name
+			Expect(err).To(MatchError(ErrInvalidEntryName))
+		})
 	})
 })
 
