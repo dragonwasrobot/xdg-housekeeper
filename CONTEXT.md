@@ -212,3 +212,7 @@ of skipping the declaration at fault.
 - **invalid relative path**: the error when a *rule*'s *relative path* can't
   produce a *target*, because it is absolute, leads outside the rule's *base
   directory*, or names that base directory itself.
+- **duplicate target**: the error when two *rules* give their *entries* the
+  same *target*, so relocating one would overwrite the other.
+- **nested target**: the error when one *rule*'s *target* lies inside the
+  target of another rule, so the two relocations would collide.
