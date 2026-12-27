@@ -15,7 +15,6 @@ swap:
   duplicate claim: duplicate declaration
   folder: directory
   invalid target: invalid relative path
-  item: entry
   skip kind: skip reason
   skip type: skip reason
   soft link: symlink

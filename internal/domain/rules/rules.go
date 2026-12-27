@@ -92,10 +92,20 @@ func (t Table) Declaration(entryName string) (Declaration, bool) {
 // which makes its future outcome ambiguous.
 var ErrDuplicateDeclaration = errors.New("duplicate declaration")
 
+// ErrDuplicateTarget reports that two rules relocate their entries to the same
+// target, so relocating one would overwrite the other.
+var ErrDuplicateTarget = errors.New("duplicate target")
+
+// ErrNestedTarget reports that one rule's target lies inside the target of
+// another rule, so the two relocations would collide.
+var ErrNestedTarget = errors.New("nested target")
+
 // BuildTable builds the rule table from every declaration, refusing a set in
-// which two declarations name the same entry.
+// which two declarations name the same entry, two rules relocate to one
+// target, or one rule relocates inside the target of another.
 func BuildTable(declarations []Declaration) (Table, error) {
-	if earlier, later, duplicated := duplicateName(declarations); duplicated {
+	earlier, later, duplicated := firstDuplicateBy(declarations, entryNameOf)
+	if duplicated {
 		earlierApp, entryName := earlier.naming()
 		laterApp, _ := later.naming()
 
@@ -103,29 +113,87 @@ func BuildTable(declarations []Declaration) (Table, error) {
 			entryName, earlierApp, laterApp, ErrDuplicateDeclaration)
 	}
 
+	declaredRules := lo.FilterMap(declarations, asRule)
+
+	earlierRule, laterRule, shared := firstDuplicateBy(declaredRules, targetOf)
+	if shared {
+		return Table{}, fmt.Errorf("%q and %q relocate to one target: %w",
+			earlierRule.EntryName, laterRule.EntryName, ErrDuplicateTarget)
+	}
+
+	if outer, inner, nested := nestedTarget(declaredRules); nested {
+		return Table{}, fmt.Errorf("%q relocates inside the target of %q: %w",
+			inner.EntryName, outer.EntryName, ErrNestedTarget)
+	}
+
 	byEntryName := lo.KeyBy(declarations, entryNameOf)
 
 	return Table{declarations: byEntryName}, nil
 }
 
-// duplicateName returns a declaration naming the same entry as one before it,
-// along with that earlier one, and whether there is such a pair.
-func duplicateName(
-	declarations []Declaration,
-) (earlier, later Declaration, duplicated bool) {
-	seen := make(map[string]Declaration, len(declarations))
+// firstDuplicateBy returns the first item whose key matches the key of an item
+// before it, along with that earlier item, and whether there is such a pair.
+func firstDuplicateBy[T any, K comparable](
+	items []T, key func(T) K,
+) (earlier, later T, duplicated bool) {
+	seen := make(map[K]T, len(items))
 
-	for _, declaration := range declarations {
-		entryName := entryNameOf(declaration)
+	for _, item := range items {
+		k := key(item)
 
-		if first, named := seen[entryName]; named {
-			return first, declaration, true
+		if first, taken := seen[k]; taken {
+			return first, item, true
 		}
 
-		seen[entryName] = declaration
+		seen[k] = item
 	}
 
-	return nil, nil, false
+	var zero T
+
+	return zero, zero, false
+}
+
+// ruleTarget is a rule's target as the rule gives it, before any base
+// directory is resolved: two rules give the same target only if both parts
+// match.
+type ruleTarget struct {
+	location xdg.Location
+	relPath  xdg.RelPath
+}
+
+// targetOf returns the target the rule gives, before any base directory is
+// resolved.
+func targetOf(rule Rule) ruleTarget {
+	return ruleTarget{location: rule.Location, relPath: rule.RelPath}
+}
+
+// nestedTarget returns two rules, the target of one lying inside the target of
+// the other, and whether there is such a pair.
+func nestedTarget(declaredRules []Rule) (outer, inner Rule, nested bool) {
+	for i, later := range declaredRules {
+		sameLocation := func(earlier Rule, _ int) bool {
+			return earlier.Location == later.Location
+		}
+
+		for _, earlier := range lo.Filter(declaredRules[:i], sameLocation) {
+			switch {
+			case earlier.RelPath.Contains(later.RelPath):
+				return earlier, later, true
+
+			case later.RelPath.Contains(earlier.RelPath):
+				return later, earlier, true
+			}
+		}
+	}
+
+	return Rule{}, Rule{}, false
+}
+
+// asRule returns the declaration as a Rule, and whether it is one.
+func asRule(declaration Declaration, _ int) (Rule, bool) {
+	rule, isRule := declaration.(Rule)
+
+	return rule, isRule
 }
 
 // entryNameOf returns the name of the entry the declaration names.
