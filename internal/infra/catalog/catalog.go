@@ -48,22 +48,18 @@ func Load(dir fs.FS) (rules.Table, error) {
 		panic(fmt.Sprintf("glob %q: %v", appFilePattern, err))
 	}
 
-	var (
-		declaredRules       []rules.Rule
-		declaredUnsupported []rules.UnsupportedEntry
-	)
+	var declared []rules.Declaration
 
 	for _, path := range paths {
-		appRules, appUnsupported, err := loadAppFile(dir, path)
+		appDeclared, err := loadAppFile(dir, path)
 		if err != nil {
 			return rules.Table{}, fmt.Errorf("app file %q: %w", path, err)
 		}
 
-		declaredRules = append(declaredRules, appRules...)
-		declaredUnsupported = append(declaredUnsupported, appUnsupported...)
+		declared = append(declared, appDeclared...)
 	}
 
-	return rules.BuildTable(declaredRules, declaredUnsupported)
+	return rules.BuildTable(declared)
 }
 
 // appFile is one app file as it is written: the app, the rules for its
@@ -96,20 +92,18 @@ type unsupportedJSON struct {
 }
 
 // loadAppFile reads the rules and unsupported entries one app file declares.
-func loadAppFile(
-	dir fs.FS, path string,
-) ([]rules.Rule, []rules.UnsupportedEntry, error) {
+func loadAppFile(dir fs.FS, path string) ([]rules.Declaration, error) {
 	file, err := readAppFile(dir, path)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 
 	declared, err := rulesFrom(file)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 
-	return declared, unsupportedFrom(file), nil
+	return append(declared, unsupportedFrom(file)...), nil
 }
 
 // readAppFile reads the app file at path as it is written.
@@ -150,8 +144,8 @@ func decodeAppFile(data []byte) (appFile, error) {
 }
 
 // rulesFrom returns the rules an app file writes.
-func rulesFrom(file appFile) ([]rules.Rule, error) {
-	declared := make([]rules.Rule, 0, len(file.Rules))
+func rulesFrom(file appFile) ([]rules.Declaration, error) {
+	declared := make([]rules.Declaration, 0, len(file.Rules))
 
 	for _, raw := range file.Rules {
 		rule, err := ruleFrom(file.App, raw)
@@ -224,9 +218,9 @@ func relocationFrom(raw relocationJSON) (rules.Relocation, error) {
 }
 
 // unsupportedFrom returns the unsupported entries an app file writes.
-func unsupportedFrom(file appFile) []rules.UnsupportedEntry {
+func unsupportedFrom(file appFile) []rules.Declaration {
 	return lo.Map(file.Unsupported,
-		func(raw unsupportedJSON, _ int) rules.UnsupportedEntry {
+		func(raw unsupportedJSON, _ int) rules.Declaration {
 			return rules.UnsupportedEntry{
 				App:       file.App,
 				EntryName: raw.EntryName,
