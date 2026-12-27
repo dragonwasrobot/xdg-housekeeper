@@ -179,8 +179,8 @@ reading the diff.
 - **Validate untrusted input once, at the edge that reads it.** Flag parsing,
   environment reads, and file contents are where a value gets checked; nothing
   deeper repeats that check. A function still rejects what only it can judge —
-  `rules.BuildTable` returns `ErrDuplicateClaim` for two app files claiming the
-  same entry — because that is a fact about the result it computed, not a
+  `rules.BuildTable` returns `ErrDuplicateDeclaration` for two app files naming
+  the same entry — because that is a fact about the result it computed, not a
   re-check of where its arguments came from.
 
 ### Naming
@@ -274,8 +274,9 @@ one and a fact every variant carries can live on the interface rather than in a
 type switch. A variant the package **accepts** exports its fields instead: a
 caller has to construct it, and Go cannot stop a zero-value composite literal,
 so a constructor there is ceremony rather than a constraint. Name them as the
-domain language already does — `Entry` returns the `Entry` itself, `Target` is
-`Candidate.Target` — never a fresh `From`/`To` pair for a path named elsewhere:
+domain language already does — `Entry` returns the `Entry` itself, `Target`
+is a candidate's `target` — never a fresh `From`/`To` pair for a path named
+elsewhere:
 
 ```go
 // internal/domain/plan/plan.go — abridged
